@@ -32,7 +32,7 @@ const R = (a, b) => a + (b - a) * rng();
 const pick = (a) => a[(rng() * a.length) | 0];
 
 // ---- geometry accumulator ------------------------------------------------
-class Acc {
+export class Acc {
   constructor(extra = []) { this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; this.ex = {}; for (const e of extra) this.ex[e.name] = { size: e.size, data: [] }; this.cur = {}; }
   vert(p, n, uv, c) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.uv.push(uv[0], uv[1]); this.c.push(c[0], c[1], c[2]);
     for (const k in this.ex) { const e = this.ex[k], v = this.cur[k]; if (e.size === 1) e.data.push(v); else e.data.push(...v); } return this.p.length / 3 - 1; }
@@ -71,8 +71,8 @@ class Acc {
 const PAINT = ['#e8e4da', '#efe6cf', '#cfd8c4', '#c6d3d9', '#d9c7a8', '#b9c2b0', '#dcd2c4', '#a8b6b8', '#e2d6b8', '#c9a58a', '#9fb09a'];
 const IRON = ['#7a2e24', '#4a5a44', '#5e6064', '#2e3236', '#6b4a32', '#8a8f90', '#3d4f5a'];
 const TILE = ['#7a3a28', '#3a3634', '#5a4436', '#6e2f22'];
-const hexRGB = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
-const fade = (c, k) => { const l = (c[0] + c[1] + c[2]) / 3; return [mix(c[0], l, k), mix(c[1], l, k), mix(c[2], l, k)]; };
+export const hexRGB = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+export const fade = (c, k) => { const l = (c[0] + c[1] + c[2]) / 3; return [mix(c[0], l, k), mix(c[1], l, k), mix(c[2], l, k)]; };
 
 // ---- house builder -----------------------------------------------------
 const STYLES = {

@@ -25,11 +25,11 @@ dark, sometimes horror. It must work at night, dawn, day and dusk.
 
 | Direction | Distance | Content | Status |
 |---|---|---|---|
-| North | 0.3–3.5 km | Suburbs, tree-lined streets, school, church, supermarket, water tower | Arc 2–3 |
+| North | 0.35–3.3 km | Suburbs on a gentle rise (about 2,800 houses), tree-lined streets, poles and wires, cars | Done (arc 2); landmarks in arc 3 |
 | North | 3–6 km | Foothills, regrowth bush | Done (arc 1) |
 | North | 6–8 km | Bush-clad front ranges (500–900 m) with tree-fringed crests | Done (arc 1) |
 | North | 10–13 km | Snowy main range (1.5–2.5 km peaks) | Done (arc 1) |
-| South | 1.2–4 km | Town centre: main street, 3–6 storey blocks, spire, collapsed and burned blocks | Arc 4 |
+| South | 1.5–3.1 km | Town centre on rising land: main street with verandas, offices, flats, sheds, hotel with dying neon, church spire, clock tower, water tower, car park, supermarket, collapsed and burned blocks | Done (arc 4) |
 | South | 7–11 km | Low hills on the horizon | Done (arc 1) |
 | East | 0.2–1.5 km | Open paddock sloping down (sightline) | Done (arc 1) |
 | East | 1.3–3.7 km | Lake (y = −15) with forested shores, a few houses, jetty, mist | Lake done; houses/jetty in arc 5 |
@@ -72,14 +72,21 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
 1. **Foundations and the mountains** — done. Modules, far layer, time of day, haze,
    roof and binoculars, terrain, ranges, lake basin, west ridge, impostor forests,
    sightline corridors.
-2. **Near suburbs (north, 0.3–1.5 km)** — kit of NZ houses (weatherboard bungalow,
-   state house, brick-and-tile, 70s two-storey). Street grid with tree-lined roads.
-   Damage states: burned to the frame (chimney standing), roof iron peeled,
-   boarded up, nearly intact. Plus fences, cars and overgrown sections.
+2. **Suburbs (north)** — done. `src/world/suburbs.js` + `facades.js`. Houses are
+   built from 2.5 m wall modules mapped onto a façade atlas (weatherboard, brick,
+   stucco; windows intact, broken or boarded; doors, garages, sliders; charred;
+   graffiti). Four styles, five states (intact, damaged with sagging roofs and
+   missing sheets, boarded, burned with rubble and scorched ground, gone). The land
+   rises ~34 m northwards so rows stack up in view. One to four houses have a
+   curtained window glowing and flickering at night (front walls only).
 3. **Larger buildings and far suburbs** — school, church, supermarket, water tower,
    power lines, out to the foothills.
-4. **Town centre (south)** — shopfront main street, 3–6 storey blocks, spire or
-   clock tower, a collapsed building, a burned block.
+4. **Town centre (south)** — done. `src/world/town.js` + town atlas in `facades.js`.
+   Rotated grid around `TOWN`, main street at local b = −90. Landmarks: hotel
+   (HOTEL neon, T dead, E flickering), church + spire, post office clock tower,
+   water tower, car park, FRESHMART supermarket, collapsed office, burned block.
+   About 860 buildings, ~170k triangles, 16 draw calls. "Station Road" curves from the
+   highway to the town.
 5. **East** — lake shore houses, jetty, boatshed, mist on the water, better water.
 6. **Near ring (0–300 m)** — what you see without binoculars: neighbouring
    properties, far road surface, power poles, a ruined car yard.
@@ -97,6 +104,12 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
 5. Update the status table and "Known issues" here. Commit, push, publish the page.
 
 ## Known issues / ideas
+
+- Suburbs/town were judged mostly by day at binocular zoom; at night they're
+  (intentionally) near-black apart from the lit windows and the HOTEL sign.
+- The paddocks between the station and the suburbs/town are bare (arc 6).
+- The town's land rise and the west ridge's southern end meet in a plain grassy
+  slope to the south-south-west; could use more bush or a few farm buildings.
 
 - The station's own trees north of the shop still cut into the binocular view
   from the middle of the canopy. Walk to the canopy corners, or thin them later.

@@ -32,6 +32,7 @@ export function heightAt(x, z) {
   h *= 1 - 0.85 * roadK;
 
   // south: town plain stays fairly flat, low hills on the far horizon
+  if (z > 600) h += 26 * smooth(900, 3300, z) * (1 - smooth(1600, 2700, Math.abs(x - 120)));
   if (z > 0) { h *= mix(1, 0.45, smooth(600, 1500, z)); h += smooth(6500, 11000, z) * (120 + 140 * (fbm(x * 0.0005, z * 0.0005, 4) * 0.5 + 0.5)); }
 
   // north: the suburbs sit on a gentle rise facing the station, so rows of houses
