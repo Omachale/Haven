@@ -72,8 +72,8 @@ export const canvasEl=document.getElementById('c');
 export const renderer=new THREE.WebGLRenderer({canvas:canvasEl,antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:TEST});
 export const params={
   renderScale: Math.min(devicePixelRatio,1), autoRes:true, maxScale: Math.min(devicePixelRatio,1),
-  exposure:1.0, bloomOn:true, rain:'Moderate', autoWind:true, windDir:30, bloomStrength:0.4, bloomRadius:0.45, bloomThreshold:1.1,
-  fogDensity:0.024, canopy:1.0, shop:1.0, poles:1.0, sky:1.0, wind:1.0, grain:0.04, vignette:0.38, envIntensity:0.6,
+  exposure:1.0, bloomOn:true, rain:'Off', time:23, haze:1.0, view:'Free', autoWind:true, windDir:30, bloomStrength:0.4, bloomRadius:0.45, bloomThreshold:1.1,
+  canopy:1.0, shop:1.0, poles:1.0, sky:1.0, wind:1.0, grain:0.04, vignette:0.38, envIntensity:0.6,
 };
 renderer.setPixelRatio(params.renderScale);
 renderer.setSize(innerWidth,innerHeight);
@@ -87,8 +87,6 @@ MAX_ANISO=renderer.capabilities.getMaxAnisotropy();
 
 export const scene=new THREE.Scene();
 export const FOG_COL=new THREE.Color(0x10161f);
-scene.fog=new THREE.FogExp2(FOG_COL,params.fogDensity);
-scene.background=FOG_COL.clone();
 export const world=new THREE.Group();scene.add(world);
 
 

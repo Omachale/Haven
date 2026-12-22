@@ -4,19 +4,6 @@ import { params, renderer, scene, world } from './core.js';
 import { moths } from './sky.js';
 
 /* ======================================================================
-   Environment reflections (captured once from the forecourt)
-   ====================================================================== */
-export function buildEnv(){
-  const pm=new THREE.PMREMGenerator(renderer);
-  const prevBg=scene.background;
-  moths.visible=false;
-  world.position.set(-0,-1.7,-3.0); // capture from 1.7 m above the forecourt, between the islands
-  const rt=pm.fromScene(scene,0.02,0.1,500);
-  world.position.set(0,0,0);moths.visible=true;scene.background=prevBg;
-  scene.environment=rt.texture;scene.environmentIntensity=params.envIntensity;pm.dispose();
-}
-
-/* ======================================================================
    Merge static meshes that share a material (cuts draw calls a lot)
    ====================================================================== */
 export function mergeStatic(){

@@ -1,0 +1,261 @@
+import * as THREE from 'three';
+import { fbm, vn, ih, mkCanvas, tex, clamp, smooth, mix, genTex } from '../core.js';
+import { farScene } from '../atmosphere.js';
+
+/* ======================================================================
+   World terrain
+   Compass: north = -z (mountains), south = +z (town), east = +x (lake),
+   west = -x (forest ridge). The station sits at the origin, valley floor y=0.
+
+   Two polar meshes centred on the station (the only viewpoint), so vertex
+   density falls off with distance exactly as screen size does:
+   - base: all directions, 120 m .. 22 km
+   - mountains: a finer sector facing north for crisp ridgelines in binoculars
+   Biomes (valley grass, bush, scrub, rock, snow) are worked out per pixel
+   from height, slope and a baked region map (forest/lake/urban masks).
+   ====================================================================== */
+
+export const LAKE = { x: 2500, z: 350, r: 1150, y: -15 };
+export const WORLD_HALF = 22000;
+
+const ridged = (x, z, oct) => { let s = 0, a = 0.5, n = 0, w = 1; for (let i = 0; i < oct; i++) { let v = 1 - Math.abs(vn(x, z)); v *= v; v *= w; w = clamp(v * 1.6, 0, 1); s += a * v; n += a; x *= 2.03; z *= 2.03; a *= 0.5; } return s / n; };
+const gauss = (d, w) => Math.exp(-(d * d) / (w * w));
+
+// ---- height field ----------------------------------------------------
+export function heightAt(x, z) {
+  const r = Math.hypot(x, z);
+  const n = -z;                                   // distance north
+  const w = smooth(170, 700, r);                  // flat pad around the station
+  let h = (fbm(x * 0.0009 + 3.1, z * 0.0009, 4) * 15 + fbm(x * 0.004, z * 0.004 + 9, 3) * 3) * w;
+
+  // south: town plain stays fairly flat, low hills on the far horizon
+  if (z > 0) { h *= mix(1, 0.45, smooth(600, 1500, z)); h += smooth(6500, 11000, z) * (120 + 140 * (fbm(x * 0.0005, z * 0.0005, 4) * 0.5 + 0.5)); }
+  // the old highway corridor runs east-west through the station
+  const roadK = (1 - smooth(14, 70, Math.abs(z - 17))) * (1 - smooth(5000, 7000, Math.abs(x)));
+  h *= 1 - 0.85 * roadK;
+
+  // north: foothills, bush-clad front range, snowy main range
+  if (n > 1200) {
+    const fh = smooth(1600, 5200, n);
+    h += fh * (40 + 190 * (fbm(x * 0.0007, z * 0.0007 + 4, 4) * 0.5 + 0.5)) * (0.6 + 0.4 * ridged(x * 0.0016, z * 0.0016, 4));
+    const cF = 6900 + 700 * Math.sin(x * 0.00033 + 0.7) + 450 * fbm(x * 0.0003, 3.3, 3);
+    const pF = gauss(n - cF, 1550);
+    if (pF > 0.002) {
+      const HF = 480 + 420 * (fbm(x * 0.00042, 7.1, 4) * 0.5 + 0.5);
+      h += pF * HF * (0.45 + 0.55 * ridged(x * 0.00105, z * 0.00105 + 2, 6));
+    }
+    const wx = x + 1100 * fbm(x * 0.00025, z * 0.00025 + 5, 3);
+    const cM = 11800 + 900 * Math.sin(x * 0.00021 + 2.0) + 500 * fbm(x * 0.0002, 9.9, 3);
+    const pM = gauss(n - cM, 2500);
+    if (pM > 0.002) {
+      const HM = 1450 + 1000 * (fbm(x * 0.00038, 11.3, 4) * 0.5 + 0.5);
+      let m = pM * HM * (0.3 + 0.7 * ridged(wx * 0.00078, z * 0.00078, 7));
+      // a few named-feeling peaks
+      m += 950 * gauss(Math.hypot(x + 2600, n - 12300), 1500) + 720 * gauss(Math.hypot(x - 4300, n - 11600), 1300) + 560 * gauss(Math.hypot(x + 8200, n - 11000), 1600) + 500 * gauss(Math.hypot(x - 9800, n - 12600), 1700);
+      h += m;
+    }
+    // valleys between front and main ranges carry a little less height
+    h -= 120 * gauss(n - (cF + cM) / 2, 900) * smooth(3000, 6000, n);
+  }
+
+  // west: forested ridge that closes the view along the highway
+  if (x < -250) {
+    const xR = -1250 + 260 * Math.sin(z * 0.0011) + 120 * fbm(z * 0.002, 1.7, 3);
+    const along = smooth(-4200, -1500, z) * (1 - smooth(2500, 5200, z));
+    const pr = gauss(x - xR, 640) * along;
+    h += pr * (175 + 70 * fbm(z * 0.0012, 4.4, 3)) * (0.75 + 0.25 * ridged(x * 0.003, z * 0.003, 4));
+    h += smooth(-1800, -5000, x) * (60 + 90 * (fbm(x * 0.0006, z * 0.0006 + 8, 4) * 0.5 + 0.5));
+  }
+  // east: basin with a lake, then low forested hills far beyond
+  if (x > 300) {
+    const d = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35);
+    h -= 34 * gauss(d, LAKE.r * 1.25) + 8 * gauss(d, LAKE.r * 2.4);
+    h += smooth(5500, 9500, x) * (90 + 160 * (fbm(x * 0.0006, z * 0.0006 + 2, 4) * 0.5 + 0.5));
+  }
+  return h;
+}
+
+// ---- region masks: forest density, lake, urban (0..1) -----------------
+export function forestDensity(x, z) {
+  const r = Math.hypot(x, z), n = -z;
+  let f = 0.12 + 0.5 * smooth(0.15, 0.55, fbm(x * 0.0012 + 7, z * 0.0012, 4) * 0.5 + 0.5);   // scattered regrowth
+  f = Math.max(f, smooth(-450, -900, x) * 0.95);                                         // west ridge forest
+  if (x > 300) { const d = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35); f = Math.max(f, smooth(700, 1500, x) * 0.85 * smooth(LAKE.r * 0.95, LAKE.r * 1.12, d)); }
+  f = Math.max(f, smooth(2800, 5200, n) * 0.9);                                         // foothills & front range bush
+  // suburbs (north, 0.3-3.5 km) and town (south, 1.2-4 km) are mostly cleared land
+  const sub = smooth(250, 450, n) * (1 - smooth(3200, 4200, n)) * (1 - smooth(2200, 3400, Math.abs(x)));
+  const town = smooth(900, 1400, z) * (1 - smooth(3800, 4800, z)) * (1 - smooth(1800, 2800, Math.abs(x)));
+  f *= 1 - 0.75 * Math.max(sub, town);
+  f *= smooth(110, 200, r);
+  return clamp(f, 0, 1);
+}
+export function urbanMask(x, z) {
+  const n = -z;
+  const sub = smooth(250, 450, n) * (1 - smooth(3200, 4200, n)) * (1 - smooth(2200, 3400, Math.abs(x)));
+  const town = smooth(900, 1400, z) * (1 - smooth(3800, 4800, z)) * (1 - smooth(1800, 2800, Math.abs(x)));
+  return Math.max(sub, town);
+}
+
+let regionTex = null;
+function buildRegionMap() {
+  const N = 512, c = mkCanvas(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N * 2 * WORLD_HALF - WORLD_HALF, z = (j + 0.5) / N * 2 * WORLD_HALF - WORLD_HALF;
+    const k = (j * N + i) * 4;
+    d[k] = forestDensity(x, z) * 255;
+    const ld = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35); d[k + 1] = smooth(LAKE.r * 1.3, LAKE.r * 0.9, ld) * 255;
+    d[k + 2] = urbanMask(x, z) * 255; d[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  return t;
+}
+
+// ---- detail textures ------------------------------------------------
+function canopyTexture() {
+  // bush canopy seen from afar: rounded crowns with dark gaps (R) + tonal variety (G)
+  const N = 512, c = mkCanvas(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  const cells = 22;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N * cells, v = y / N * cells; let f1 = 9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const cx = Math.floor(u) + i, cy = Math.floor(v) + j, wx = ((cx % cells) + cells) % cells, wy = ((cy % cells) + cells) % cells;
+      const px = cx + ih(wx, wy), py = cy + ih(wy + 77, wx + 13); const dd = Math.hypot(px - u, py - v) / (0.55 + 0.5 * ih(wx + 5, wy + 9));
+      if (dd < f1) { f1 = dd; id = ih(wx * 3 + 1, wy * 7 + 2); }
+    }
+    const crown = clamp(1 - f1 * f1, 0, 1);
+    const lit = clamp(crown + (fbm(x / N * 40, y / N * 40, 3, 40, 40)) * 0.25, 0, 1);
+    const k = (y * N + x) * 4; d[k] = lit * 255; d[k + 1] = id * 255; d[k + 2] = (fbm(x / N * 6, y / N * 6, 4, 6, 6) * 0.5 + 0.5) * 255; d[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); const t = tex(c, { srgb: false }); t.anisotropy = 8; return t;
+}
+function noiseTexture() {
+  const N = 256, c = mkCanvas(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const k = (y * N + x) * 4;
+    d[k] = (fbm(x / N * 4, y / N * 4, 5, 4, 4) * 0.5 + 0.5) * 255;
+    d[k + 1] = (fbm(x / N * 16 + 3, y / N * 16, 4, 16, 16) * 0.5 + 0.5) * 255;
+    d[k + 2] = (1 - Math.abs(fbm(x / N * 8 + 9, y / N * 8, 4, 8, 8))) * 255; // ridgy streaks for rock
+    d[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); const t = tex(c, { srgb: false }); t.anisotropy = 8; return t;
+}
+
+// ---- material ---------------------------------------------------------
+export const terrainU = { tCanopy: { value: null }, tNoise: { value: null }, tRegion: { value: null }, uSnow: { value: 1750 }, uTree: { value: 1250 }, uWorld: { value: WORLD_HALF } };
+export function terrainMaterial() {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, terrainU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;varying vec3 vWN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vWN=normalize(mat3(modelMatrix)*objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWP;varying vec3 vWN;uniform sampler2D tCanopy,tNoise,tRegion;uniform float uSnow,uTree,uWorld;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 wp=vWP.xz; float y=vWP.y; vec3 N=normalize(vWN); float steep=1.0-N.y;
+        vec4 reg=texture2D(tRegion,(wp+uWorld)/(2.0*uWorld));
+        vec4 nA=texture2D(tNoise,wp/1400.0), nB=texture2D(tNoise,wp/160.0), nC=texture2D(tNoise,wp/27.0);
+        vec4 cp=texture2D(tCanopy,wp/70.0), cp2=texture2D(tCanopy,wp/23.0+0.37);
+        float jitter=(nB.r-0.5)*160.0+(nC.g-0.5)*40.0;
+        // biome weights
+        float snow=smoothstep(uSnow-80.0,uSnow+120.0,y+jitter*1.6-steep*520.0);
+        float rock=clamp(smoothstep(0.42,0.75,steep+(nB.g-0.5)*0.25)+smoothstep(uTree+150.0,uTree+600.0,y+jitter),0.0,1.0)*(1.0-snow);
+        float forestLine=1.0-smoothstep(uTree-120.0,uTree+120.0,y+jitter);
+        float forest=clamp(reg.r*1.25+(nA.r-0.55)*0.6,0.0,1.0);forest=smoothstep(0.35,0.65,forest)*forestLine*(1.0-rock)*(1.0-snow);
+        float scrub=(1.0-forestLine)*(1.0-rock)*(1.0-snow);
+        float grass=clamp(1.0-forest-scrub-rock-snow,0.0,1.0);
+        // colours
+        float crown=cp.r*0.7+cp2.r*0.3;
+        vec3 cForest=mix(vec3(0.020,0.032,0.016),vec3(0.075,0.105,0.045),crown);
+        cForest*=mix(0.75,1.25,cp.g)*(0.85+0.3*nA.g);
+        cForest=mix(cForest,cForest*vec3(1.25,1.05,0.7),smoothstep(0.6,0.9,cp.g)*0.6); // some yellower crowns
+        vec3 cGrass=mix(vec3(0.085,0.095,0.04),vec3(0.16,0.15,0.07),nC.g)*(0.8+0.4*nA.r);
+        cGrass=mix(cGrass,cGrass*vec3(0.75,0.8,0.7),reg.b*0.6);
+        vec3 cScrub=mix(vec3(0.16,0.14,0.08),vec3(0.24,0.21,0.12),nC.r)*(0.85+0.3*nB.r);
+        float st=texture2D(tNoise,vec2(wp.x/90.0,y/35.0)).b;
+        vec3 cRock=mix(vec3(0.09,0.085,0.08),vec3(0.24,0.23,0.215),st*0.7+nC.g*0.3);
+        vec3 cSnow=vec3(0.82,0.86,0.92)*(0.88+0.12*nC.r);
+        vec3 cMud=vec3(0.07,0.06,0.045);
+        vec3 col=cGrass*grass+cForest*forest+cScrub*scrub+cRock*rock+cSnow*snow;
+        col=mix(col,cMud,reg.g*smoothstep(-6.0,-15.0,y));
+        diffuseColor.rgb=col;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'terrain';
+  return m;
+}
+
+// ---- polar mesh builder ------------------------------------------------
+// azimuth a: 0 = north (-z), increasing clockwise towards east (+x)
+const P = (a, r, out) => { out[0] = Math.sin(a) * r; out[1] = -Math.cos(a) * r; return out; };
+function buildPolar({ a0, a1, cols, r0, r1, rows, chunks, mat, drop = null, skirt = 0, polygonOffset = false }) {
+  const W = cols + 1, Hh = rows + 1;
+  const pos = new Float32Array(W * Hh * 3), nor = new Float32Array(W * Hh * 3);
+  const xz = [0, 0];
+  const k = Math.log(r1 / r0);
+  for (let j = 0; j < Hh; j++) {
+    const r = r0 * Math.exp(k * j / rows);
+    for (let i = 0; i < W; i++) {
+      const a = a0 + (a1 - a0) * i / cols; P(a, r, xz);
+      let y = heightAt(xz[0], xz[1]);
+      if (drop && drop(a, r)) y -= 90;
+      if (skirt && (i === 0 || i === W - 1 || j === 0)) y -= skirt;
+      const o = (j * W + i) * 3; pos[o] = xz[0]; pos[o + 1] = y; pos[o + 2] = xz[1];
+    }
+  }
+  // normals from grid neighbours
+  const v = (i, j) => (clamp(j, 0, Hh - 1) * W + clamp(i, 0, W - 1)) * 3;
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+    const a = v(i - 1, j), b = v(i + 1, j), c = v(i, j - 1), d = v(i, j + 1);
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const wx = pos[d] - pos[c], wy = pos[d + 1] - pos[c + 1], wz = pos[d + 2] - pos[c + 2];
+    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    const l = Math.hypot(nx, ny, nz) || 1, o = v(i, j); nor[o] = nx / l; nor[o + 1] = ny / l; nor[o + 2] = nz / l;
+  }
+  const meshes = [];
+  const per = Math.ceil(cols / chunks);
+  for (let c = 0; c < chunks; c++) {
+    const i0 = c * per, i1 = Math.min(cols, i0 + per); if (i1 <= i0) continue;
+    const cw = i1 - i0 + 1;
+    const p = new Float32Array(cw * Hh * 3), nn = new Float32Array(cw * Hh * 3);
+    for (let j = 0; j < Hh; j++) for (let i = i0; i <= i1; i++) {
+      const s = (j * W + i) * 3, t = (j * cw + (i - i0)) * 3;
+      p[t] = pos[s]; p[t + 1] = pos[s + 1]; p[t + 2] = pos[s + 2]; nn[t] = nor[s]; nn[t + 1] = nor[s + 1]; nn[t + 2] = nor[s + 2];
+    }
+    const idx = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cw - 1; i++) {
+      const q = j * cw + i; idx.push(q, q + 1, q + cw, q + 1, q + cw + 1, q + cw);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+    g.setIndex(idx); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat);
+    if (polygonOffset) m.renderOrder = 1;
+    meshes.push(m);
+  }
+  return meshes;
+}
+
+export const MTN = { a0: THREE.MathUtils.degToRad(-82), a1: THREE.MathUtils.degToRad(82), r0: 3300 };
+export let terrainMeshes = [];
+export function buildTerrain() {
+  terrainU.tCanopy.value = canopyTexture();
+  terrainU.tNoise.value = noiseTexture();
+  terrainU.tRegion.value = regionTex = buildRegionMap();
+  const mat = terrainMaterial();
+  const matFine = terrainMaterial(); matFine.polygonOffset = true; matFine.polygonOffsetFactor = -1; matFine.polygonOffsetUnits = -6;
+  const inMtn = (a, r) => r > MTN.r0 + 250 && a > MTN.a0 + 0.02 && a < MTN.a1 - 0.02;
+  const base = buildPolar({ a0: -Math.PI, a1: Math.PI, cols: 560, r0: 120, r1: WORLD_HALF, rows: 330, chunks: 16, mat,
+    drop: (a, r) => inMtn(a, r) });
+  const fine = buildPolar({ a0: MTN.a0, a1: MTN.a1, cols: 760, r0: MTN.r0, r1: WORLD_HALF, rows: 300, chunks: 12, mat: matFine, skirt: 30, polygonOffset: true });
+  terrainMeshes = [...base, ...fine];
+  terrainMeshes.forEach(m => { m.receiveShadow = false; m.castShadow = false; farScene.add(m); });
+
+  // lake
+  const wg = new THREE.CircleGeometry(LAKE.r * 1.6, 96); wg.rotateX(-Math.PI / 2); wg.scale(1, 1, 1 / 1.35); wg.translate(LAKE.x, LAKE.y, LAKE.z);
+  const water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x0a0f12, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.0 }));
+  farScene.add(water);
+  return terrainMeshes;
+}

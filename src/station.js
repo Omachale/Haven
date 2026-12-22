@@ -101,7 +101,11 @@ export function buildRoad(){
    Ground, forecourt pad, kerbs, markings
    ====================================================================== */
 export function buildGround(){
-  const g=new THREE.PlaneGeometry(420,420,1,1);g.rotateX(-Math.PI/2);mesh(g,MAT.ground,{cast:false});
+  // near ground: a disc that dissolves into the far terrain (drawn in its own pass) between 110 and 160 m
+  const g=new THREE.CircleGeometry(160,128);g.rotateX(-Math.PI/2);
+  {const c=mkCanvas(256,256),cg=c.getContext('2d');const gr=cg.createRadialGradient(128,128,0,128,128,128);gr.addColorStop(0,'#fff');gr.addColorStop(110/160,'#fff');gr.addColorStop(1,'#000');cg.fillStyle=gr;cg.fillRect(0,0,256,256);
+   MAT.ground.alphaMap=new THREE.CanvasTexture(c);MAT.ground.alphaHash=true;}
+  mesh(g,MAT.ground,{cast:false});
   // pad (slab with visible thickness)
   const padW=PAD.x1-PAD.x0,padD=PAD.z1-PAD.z0;
   const side=box(padW,0.16,padD,MAT.kerb,(PAD.x0+PAD.x1)/2,PAD.y-0.08-0.002,(PAD.z0+PAD.z1)/2,{cast:false});side.castShadow=false;

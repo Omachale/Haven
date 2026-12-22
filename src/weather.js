@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CANOPY, P, PAD, R, SHOP, V3, clamp, fbm, ih, lights, mix, mkCanvas, params, renderer, rng, scene, smooth, tex, windU } from './core.js';
 import { moths } from './sky.js';
 import { MAT } from './textures.js';
-import { camera, controls, ortho, persp } from './view.js';
+import { camera, ortho, viewFocus } from './view.js';
+const _focus=new THREE.Vector3();
 
 /* ======================================================================
    Weather: changing wind, GPU rain, splashes, edge drips, wet surfaces
@@ -209,10 +210,10 @@ export function updateWeather(dt,t,snap=false){
   const spd=rainU.uSpeed.value=9+1.5*weather.amt;
   wetU.uRainSlope.value.copy(weather.vel).multiplyScalar(1/spd);
   rainU.uWindVel.value.copy(weather.vel);rainU.uDrift.value.copy(weather.drift);
-  rainU.uCenter.value.set(controls.target.x,controls.target.y+6,controls.target.z);
+  viewFocus(_focus);rainU.uCenter.value.set(_focus.x,_focus.y+6,_focus.z);
   rainU.uFog.value=scene.fog.density;rainU.uOrtho.value=camera.isOrthographicCamera?1:0;
   const hPx=renderer.domElement.height;
-  rainU.uPix.value=camera.isOrthographicCamera?(ortho.top-ortho.bottom)/ortho.zoom/hPx:2*Math.tan(THREE.MathUtils.degToRad(persp.fov/2))/hPx;
+  rainU.uPix.value=camera.isOrthographicCamera?(ortho.top-ortho.bottom)/ortho.zoom/hPx:2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/hPx;
   const iso=camera.isOrthographicCamera;
   rainU.uAlpha.value=(0.7+0.3*weather.amt)*(iso?1.6:1);rainU.uLen.value=iso?0.055:0.03;
   rainLightU.uAmb.value.setRGB(0.05,0.06,0.08).multiplyScalar(params.sky*(iso?2.4:1));
@@ -222,7 +223,6 @@ export function updateWeather(dt,t,snap=false){
   splashMesh.geometry.instanceCount=Math.round(SPLASH_MAX*a);
   rainMesh.visible=dripMesh.visible=splashMesh.visible=a>0;
   wetU.uWet.value=weather.wet;wetU.uPuddle.value=weather.puddle*weather.wet;wetU.uRipple.value=weather.amt;
-  scene.fog.density=params.fogDensity*(1+0.5*weather.amt);
   scene.environmentIntensity=params.envIntensity*(1+0.6*weather.wet);
   moths.visible=weather.amt<0.2;
 }
