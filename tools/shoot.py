@@ -16,7 +16,7 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome',
             args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--allow-file-access-from-files'])
         pg = await b.new_page(viewport={'width': W, 'height': H})
-        pg.on('console', lambda m: print('CONSOLE', m.type, m.text[:400]) if (m.type=='error' or 'merge' in m.text) else None)
+        pg.on('console', lambda m: print('CONSOLE', m.type, m.text[:400]) if (m.type=='error' or 'merge' in m.text or 'impostors' in m.text) else None)
         pg.on('pageerror', lambda e: print('PAGEERROR', e))
         async def route(r):
             rel = r.request.url.split('three@0.170.0/')[1]
@@ -38,6 +38,8 @@ async def main():
             await pg.evaluate(f'window.__shot("{v}")')
             await pg.screenshot(path=f'{ROOT}/shots/{v}.jpg', type='jpeg', quality=88)
             print('shot', v, round(time.time() - t1, 1), 's', await pg.evaluate('JSON.stringify(window.__bench(2))'))
+        if os.environ.get('EVAL_AFTER'):
+            print('EVAL', await pg.evaluate(os.environ['EVAL_AFTER']))
         await b.close()
 
 asyncio.run(main())

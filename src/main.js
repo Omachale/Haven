@@ -49,7 +49,7 @@ export function buildGUI(){
 export const keys={};
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='KeyI'){setIso(camera!==ortho);params.view=viewMode;}if(e.code==='KeyV'){const o=['Free','Iso','Roof'];setView(o[(o.indexOf(viewMode)+1)%3]);params.view=viewMode;}if(e.code==='KeyB'){toggleBinoculars();params.view=viewMode;}if(e.code==='KeyT')cycleTime();if(e.code==='KeyR'){const o=['Off','Moderate','Heavy'];params.rain=o[(o.indexOf(params.rain)+1)%3];}if(e.code==='KeyH'){const h=document.getElementById('hud');h.style.display=h.style.display==='none'?'':'none';}});
 addEventListener('keyup',e=>{keys[e.code]=false;});
-export const TIME_PRESETS=[23,5.9,13,18.6];
+export const TIME_PRESETS=[23,5.95,13,18.1];
 export function cycleTime(){const i=TIME_PRESETS.findIndex(v=>Math.abs(v-params.time)<0.01);params.time=TIME_PRESETS[(i+1)%TIME_PRESETS.length];}
 export function moveCamera(dt){
   if(!controls)return;
@@ -102,8 +102,8 @@ window.__shot=(name,tt=3)=>{const v=VIEWS[name];
   windU.uTime.value=tt;updateMoths(tt);updateWeather(0,tt,true);updateAtmosphere(tt,true);syncFarCam(camera);farScene.visible=viewMode!=='Iso';composer.render();return true;};
 window.__bench=(n=2)=>{const gl=renderer.getContext();const px=new Uint8Array(4);composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);renderer.info.reset();const t=performance.now();for(let i=0;i<n;i++){composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);}return {ms:(performance.now()-t)/n,calls:renderer.info.render.calls,tris:renderer.info.render.triangles};};
 window.__set=(o)=>{Object.assign(params,o);applyParams();};
-window.__atmo=atmo;
-window.__dbg={lights,renderer,scene,world,THREE,get rain(){return rainMesh},get splash(){return splashMesh},rainU,weather};
+window.__atmo=atmo;window.__cam=()=>camera;
+window.__dbg={farScene,lights,renderer,scene,world,THREE,get rain(){return rainMesh},get splash(){return splashMesh},rainU,weather};
 
 /* ======================================================================
    Build

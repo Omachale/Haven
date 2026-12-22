@@ -27,12 +27,12 @@ export function heightAt(x, z) {
   const n = -z;                                   // distance north
   const w = smooth(170, 700, r);                  // flat pad around the station
   let h = (fbm(x * 0.0009 + 3.1, z * 0.0009, 4) * 15 + fbm(x * 0.004, z * 0.004 + 9, 3) * 3) * w;
+  // the old highway corridor runs east-west through the station (flattens only the valley floor)
+  const roadK = (1 - smooth(14, 70, Math.abs(z - 17))) * (1 - smooth(5000, 7000, Math.abs(x)));
+  h *= 1 - 0.85 * roadK;
 
   // south: town plain stays fairly flat, low hills on the far horizon
   if (z > 0) { h *= mix(1, 0.45, smooth(600, 1500, z)); h += smooth(6500, 11000, z) * (120 + 140 * (fbm(x * 0.0005, z * 0.0005, 4) * 0.5 + 0.5)); }
-  // the old highway corridor runs east-west through the station
-  const roadK = (1 - smooth(14, 70, Math.abs(z - 17))) * (1 - smooth(5000, 7000, Math.abs(x)));
-  h *= 1 - 0.85 * roadK;
 
   // north: foothills, bush-clad front range, snowy main range
   if (n > 1200) {
@@ -78,7 +78,7 @@ export function heightAt(x, z) {
 // ---- region masks: forest density, lake, urban (0..1) -----------------
 export function forestDensity(x, z) {
   const r = Math.hypot(x, z), n = -z;
-  let f = 0.12 + 0.5 * smooth(0.15, 0.55, fbm(x * 0.0012 + 7, z * 0.0012, 4) * 0.5 + 0.5);   // scattered regrowth
+  let f = 0.08 + 0.42 * smooth(0.25, 0.6, fbm(x * 0.0012 + 7, z * 0.0012, 4) * 0.5 + 0.5);   // scattered regrowth
   f = Math.max(f, smooth(-450, -900, x) * 0.95);                                         // west ridge forest
   if (x > 300) { const d = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35); f = Math.max(f, smooth(700, 1500, x) * 0.85 * smooth(LAKE.r * 0.95, LAKE.r * 1.12, d)); }
   f = Math.max(f, smooth(2800, 5200, n) * 0.9);                                         // foothills & front range bush
@@ -147,16 +147,21 @@ export function terrainMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, terrainU);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;varying vec3 vWN;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vWN=normalize(mat3(modelMatrix)*objectNormal);');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;varying vec3 vWN;attribute float aCav;varying float vCav;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vWN=normalize(mat3(modelMatrix)*objectNormal);vCav=aCav;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWP;varying vec3 vWN;uniform sampler2D tCanopy,tNoise,tRegion;uniform float uSnow,uTree,uWorld;`)
+      varying vec3 vWP;varying vec3 vWN;varying float vCav;uniform sampler2D tCanopy,tNoise,tRegion;uniform float uSnow,uTree,uWorld;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 wp=vWP.xz; float y=vWP.y; vec3 N=normalize(vWN); float steep=1.0-N.y;
         vec4 reg=texture2D(tRegion,(wp+uWorld)/(2.0*uWorld));
         vec4 nA=texture2D(tNoise,wp/1400.0), nB=texture2D(tNoise,wp/160.0), nC=texture2D(tNoise,wp/27.0);
-        vec4 cp=texture2D(tCanopy,wp/70.0), cp2=texture2D(tCanopy,wp/23.0+0.37);
+        // canopy: top-down on flat ground; on slopes a cylindrical projection around the station
+        // (the only viewpoint) so crowns stay round on screen however foreshortened the slope is
+        float rr=length(wp);vec2 cyl=vec2(atan(wp.x,-wp.y)*rr,y*1.15);
+        float face=smoothstep(0.025,0.12,length(N.xz));
+        vec4 cp=mix(texture2D(tCanopy,wp/70.0),texture2D(tCanopy,cyl/120.0),face);
+        vec4 cp2=mix(texture2D(tCanopy,wp/23.0+0.37),texture2D(tCanopy,cyl/41.0+0.37),face);
         float jitter=(nB.r-0.5)*160.0+(nC.g-0.5)*40.0;
         // biome weights
         float snow=smoothstep(uSnow-80.0,uSnow+120.0,y+jitter*1.6-steep*520.0);
@@ -179,6 +184,7 @@ export function terrainMaterial() {
         vec3 cMud=vec3(0.07,0.06,0.045);
         vec3 col=cGrass*grass+cForest*forest+cScrub*scrub+cRock*rock+cSnow*snow;
         col=mix(col,cMud,reg.g*smoothstep(-6.0,-15.0,y));
+        float cav=vCav;col*=mix(0.5,1.15,smoothstep(0.15,0.75,cav));
         diffuseColor.rgb=col;
       }`);
   };
@@ -189,7 +195,7 @@ export function terrainMaterial() {
 // ---- polar mesh builder ------------------------------------------------
 // azimuth a: 0 = north (-z), increasing clockwise towards east (+x)
 const P = (a, r, out) => { out[0] = Math.sin(a) * r; out[1] = -Math.cos(a) * r; return out; };
-function buildPolar({ a0, a1, cols, r0, r1, rows, chunks, mat, drop = null, skirt = 0, polygonOffset = false }) {
+function buildPolar({ a0, a1, cols, r0, r1, rows, chunks, bands = 4, mat, drop = null, skirt = 0, polygonOffset = false }) {
   const W = cols + 1, Hh = rows + 1;
   const pos = new Float32Array(W * Hh * 3), nor = new Float32Array(W * Hh * 3);
   const xz = [0, 0];
@@ -206,6 +212,14 @@ function buildPolar({ a0, a1, cols, r0, r1, rows, chunks, mat, drop = null, skir
   }
   // normals from grid neighbours
   const v = (i, j) => (clamp(j, 0, Hh - 1) * W + clamp(i, 0, W - 1)) * 3;
+  // cavity: height relative to the average of neighbours two cells away, scaled by local spacing
+  const cav = new Float32Array(W * Hh);
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+    const o = v(i, j), a = v(i - 2, j), b = v(i + 2, j), c = v(i, j - 2), d = v(i, j + 2);
+    const avg = (pos[a + 1] + pos[b + 1] + pos[c + 1] + pos[d + 1]) / 4;
+    const sp = Math.max(4, Math.hypot(pos[b] - pos[a], pos[b + 2] - pos[a + 2]) * 0.5 + Math.hypot(pos[d] - pos[c], pos[d + 2] - pos[c + 2]) * 0.5);
+    cav[j * W + i] = clamp(0.5 + (pos[o + 1] - avg) / sp * 1.8, 0, 1);
+  }
   for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
     const a = v(i - 1, j), b = v(i + 1, j), c = v(i, j - 1), d = v(i, j + 1);
     const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
@@ -215,26 +229,29 @@ function buildPolar({ a0, a1, cols, r0, r1, rows, chunks, mat, drop = null, skir
     const l = Math.hypot(nx, ny, nz) || 1, o = v(i, j); nor[o] = nx / l; nor[o + 1] = ny / l; nor[o + 2] = nz / l;
   }
   const meshes = [];
-  const per = Math.ceil(cols / chunks);
-  for (let c = 0; c < chunks; c++) {
+  const per = Math.ceil(cols / chunks), perR = Math.ceil(rows / bands);
+  for (let c = 0; c < chunks; c++) for (let bnd = 0; bnd < bands; bnd++) {
     const i0 = c * per, i1 = Math.min(cols, i0 + per); if (i1 <= i0) continue;
-    const cw = i1 - i0 + 1;
-    const p = new Float32Array(cw * Hh * 3), nn = new Float32Array(cw * Hh * 3);
-    for (let j = 0; j < Hh; j++) for (let i = i0; i <= i1; i++) {
-      const s = (j * W + i) * 3, t = (j * cw + (i - i0)) * 3;
+    const j0 = bnd * perR, j1 = Math.min(rows, j0 + perR); if (j1 <= j0) continue;
+    const cw = i1 - i0 + 1, ch = j1 - j0 + 1;
+    const p = new Float32Array(cw * ch * 3), nn = new Float32Array(cw * ch * 3), cv = new Float32Array(cw * ch);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const s = (j * W + i) * 3, t = ((j - j0) * cw + (i - i0)) * 3;
       p[t] = pos[s]; p[t + 1] = pos[s + 1]; p[t + 2] = pos[s + 2]; nn[t] = nor[s]; nn[t + 1] = nor[s + 1]; nn[t + 2] = nor[s + 2];
+      cv[(j - j0) * cw + (i - i0)] = cav[j * W + i];
     }
     const idx = [];
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cw - 1; i++) {
+    for (let j = 0; j < ch - 1; j++) for (let i = 0; i < cw - 1; i++) {
       const q = j * cw + i; idx.push(q, q + 1, q + cw, q + 1, q + cw + 1, q + cw);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('aCav', new THREE.BufferAttribute(cv, 1));
     g.setIndex(idx); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     if (polygonOffset) m.renderOrder = 1;
     meshes.push(m);
   }
+  meshes.grid = { pos, W, Hh, a0, a1, r0, r1 };
   return meshes;
 }
 
@@ -247,10 +264,11 @@ export function buildTerrain() {
   const mat = terrainMaterial();
   const matFine = terrainMaterial(); matFine.polygonOffset = true; matFine.polygonOffsetFactor = -1; matFine.polygonOffsetUnits = -6;
   const inMtn = (a, r) => r > MTN.r0 + 250 && a > MTN.a0 + 0.02 && a < MTN.a1 - 0.02;
-  const base = buildPolar({ a0: -Math.PI, a1: Math.PI, cols: 560, r0: 120, r1: WORLD_HALF, rows: 330, chunks: 16, mat,
+  const base = buildPolar({ a0: -Math.PI, a1: Math.PI, cols: 480, r0: 120, r1: WORLD_HALF, rows: 270, chunks: 24, bands: 4, mat,
     drop: (a, r) => inMtn(a, r) });
-  const fine = buildPolar({ a0: MTN.a0, a1: MTN.a1, cols: 760, r0: MTN.r0, r1: WORLD_HALF, rows: 300, chunks: 12, mat: matFine, skirt: 30, polygonOffset: true });
+  const fine = buildPolar({ a0: MTN.a0, a1: MTN.a1, cols: 660, r0: MTN.r0, r1: WORLD_HALF, rows: 260, chunks: 16, bands: 3, mat: matFine, skirt: 30, polygonOffset: true });
   terrainMeshes = [...base, ...fine];
+  terrainMeshes.fineGrid = fine.grid;
   terrainMeshes.forEach(m => { m.receiveShadow = false; m.castShadow = false; farScene.add(m); });
 
   // lake

@@ -28,9 +28,12 @@ export function buildMaterials(){
   // --- wild ground: soil, leaf litter, moss (tile 5 m)
   const gr=genTex(1024,1024,(u,v,x,y,o)=>{
     const n=fbm(u*5,v*5,5,5,5), m=fbm(u*9+3,v*9+7,4,9,9), f=vn(u*90,v*90,90,90), s=ih(x,y);
-    let r=0.15+n*0.04,g=0.125+n*0.035,b=0.09+n*0.02;
-    const moss=smooth(0.0,0.35,m);
-    r=mix(r,0.09,moss);g=mix(g,0.13,moss);b=mix(b,0.05,moss);
+    // overgrown pasture: mostly rank grass (fine streaks), drier straw patches, a little bare soil
+    const blade=vn(u*260,v*60,260,60)*0.5+vn(u*90,v*420,90,420)*0.5;
+    const dry=smooth(-0.05,0.35,m);
+    let r=mix(0.095,0.2,dry)+blade*0.03,g=mix(0.12,0.17,dry)+blade*0.035,b=mix(0.045,0.075,dry)+blade*0.01;
+    const soil=smooth(-0.2,-0.45,n);r=mix(r,0.15,soil);g=mix(g,0.12,soil);b=mix(b,0.085,soil);
+    const moss=0;
     // leaf litter
     const leaf=vor(u*70,v*70)<0.08&&ih(Math.floor(u*70),Math.floor(v*70))>0.55;
     if(leaf){r=0.24+f*0.04;g=0.16;b=0.08;}

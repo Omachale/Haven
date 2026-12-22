@@ -76,7 +76,7 @@ export function buildAtmosphere() {
         c+=uGlow*0.6*pow(cs,2.5)*exp(-hy*7.0)*uSunVis;
         c+=uGlow*smoothstep(0.99955,0.9998,cs)*18.0*uSunVis*step(-0.02,uSunDir.y);
         float cm=max(dot(d,uMoonDir),0.0);
-        float moon=smoothstep(0.99975,0.99988,cm);
+        float moon=smoothstep(0.99986,0.99993,cm);
         c+=vec3(0.85,0.9,1.0)*(moon*2.2+pow(cm,300.0)*0.08+pow(cm,30.0)*0.015)*uNight;
         // stars
         vec3 sd=d*420.0;vec3 cell=floor(sd);float sh=h3(cell);
@@ -112,7 +112,7 @@ export function buildAtmosphere() {
 export function hazeDensity() {
   // clear-air aerial perspective plus rain. At 0.00011, 10 km ~ 30% visible.
   const a = weather.amt;
-  return params.haze * 0.00011 * (atmo.sunElev > 5 ? 1.25 : 1) + Math.pow(a, 1.4) * 0.0085;
+  return params.haze * 0.00006 + Math.pow(a, 1.4) * 0.0085;
 }
 
 let lastTime = -1;
