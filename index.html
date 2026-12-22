@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haven — service station at night</title>
+<meta name="claude:search" content="A 3D Three.js scene of a brightly lit, spotless roadside service station at night, surrounded by a cracked, overgrown road and wild vegetation in a post-apocalyptic world, with switchable moderate or heavy rain, gusting wind, puddles and splashes. Fly a free camera around it or switch to an isometric preview, and tune weather, lights, fog and bloom. A game environment prototype, like a petrol station or gas station level.">
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#cfd8dc}
+  #c{display:block;width:100vw;height:100vh;outline:none}
+  #hud{position:fixed;left:12px;bottom:12px;font-size:12px;line-height:1.55;background:rgba(4,8,12,.55);padding:8px 11px;border-radius:6px;pointer-events:none;max-width:380px;backdrop-filter:blur(3px)}
+  #hud b{color:#f4b25a;font-weight:600}
+  #fps{position:fixed;left:12px;top:12px;font:12px ui-monospace,monospace;background:rgba(4,8,12,.55);padding:4px 8px;border-radius:4px}
+  #loading{position:fixed;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:#05070a;color:#8fa3ad;font-size:13px;letter-spacing:.12em;z-index:10;text-transform:uppercase}
+  #loading .bar{width:220px;height:2px;background:#1a232b;overflow:hidden}
+  #loading .bar i{display:block;height:100%;width:0;background:#f4a340;transition:width .2s}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="fps">–</div>
+<div id="hud">
+  <b>Free camera</b> · left-drag orbit · right-drag pan · wheel zoom<br>
+  <b>WASD</b> move · <b>Q/E</b> down/up · <b>Shift</b> faster<br>
+  <b>R</b> rain off / moderate / heavy · <b>I</b> isometric · <b>H</b> hide panel
+</div>
+<div id="loading"><div id="loadmsg">Building the station…</div><div class="bar"><i id="loadbar"></i></div></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

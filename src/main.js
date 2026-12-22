@@ -1,0 +1,113 @@
+import * as THREE from 'three';
+import GUI from 'three/addons/libs/lil-gui.module.min.js';
+import { R, TEST, V3, emissives, lights, params, pools, progress, renderer, scene, windU, world } from './core.js';
+import { buildEnv, mergeStatic } from './env.js';
+import { bloomPass, buildPost, composer, finalPass, renderPass } from './post.js';
+import { buildSky, skyMat, updateMoths } from './sky.js';
+import { buildCanopy, buildDerelict, buildGround, buildPumps, buildRoad, buildShop, buildSigns } from './station.js';
+import { buildMaterials } from './textures.js';
+import { buildVegetation } from './vegetation.js';
+import { camera, controls, controlsP, ortho, persp, setIso, sizeOrtho } from './view.js';
+import { buildWeather, f3, rainMesh, rainU, setupWetMaterials, splashMesh, updateRainLights, updateWeather, weather, windLabel } from './weather.js';
+
+/* ======================================================================
+   GUI, input, loop
+   ====================================================================== */
+export function applyParams(){
+  renderer.toneMappingExposure=params.exposure;bloomPass.strength=params.bloomStrength;bloomPass.radius=params.bloomRadius;bloomPass.threshold=params.bloomThreshold;
+  scene.fog.density=params.fogDensity;finalPass.uniforms.uGrain.value=params.grain;finalPass.uniforms.uVig.value=params.vignette;scene.environmentIntensity=params.envIntensity;
+  lights.canopy.forEach(l=>l.intensity=l.userData.base*params.canopy);lights.shop.forEach(l=>l.intensity=l.userData.base*params.shop);lights.poles.forEach(l=>l.intensity=l.userData.base*params.poles);
+  lights.misc.forEach(l=>l.intensity=l.userData.base*(l.isHemisphereLight||l.isDirectionalLight?params.sky:1));
+  emissives.canopy.forEach(m=>m.emissiveIntensity=m.userData.base*params.canopy);emissives.shop.forEach(m=>m.emissiveIntensity=m.userData.base*params.shop);
+  skyMat.uniforms.uSky.value=params.sky;
+  if(rainMesh)updateRainLights();
+  pools.forEach(p=>p.material.color.copy(p.userData.col).multiplyScalar(p.userData.base*params.shop));
+}
+export function buildGUI(){
+  [...lights.canopy,...lights.shop,...lights.poles,...lights.misc].forEach(l=>l.userData.base=l.intensity);
+  [...emissives.canopy,...emissives.shop].forEach(m=>m.userData.base=m.emissiveIntensity);
+  if(TEST)return;
+  const gui=new GUI({title:'Scene tuning'});gui.close();
+  const f1=gui.addFolder('Light');f1.add(params,'exposure',0.2,3,0.01).onChange(applyParams);f1.add(params,'canopy',0,3,0.01).name('canopy lights').onChange(applyParams);f1.add(params,'shop',0,3,0.01).name('shop lights').onChange(applyParams);
+  f1.add(params,'poles',0,3,0.01).name('pole lights').onChange(applyParams);f1.add(params,'sky',0,4,0.01).name('night sky / ambient').onChange(applyParams);f1.add(params,'envIntensity',0,2,0.01).name('reflections').onChange(applyParams);
+  const fw=gui.addFolder('Weather');fw.add(params,'rain',['Off','Moderate','Heavy']).name('rain (R)').listen();
+  fw.add(params,'autoWind').name('changing wind');fw.add(params,'wind',0,2.5,0.01).name('wind strength');fw.add(params,'windDir',0,360,1).name('wind heading°');
+  fw.add({wetNow:()=>updateWeather(0,clock.elapsedTime,true)},'wetNow').name('skip to fully wet/dry');
+  const f2=gui.addFolder('Atmosphere');f2.add(params,'fogDensity',0,0.08,0.001).name('fog').onChange(applyParams);
+  const f3=gui.addFolder('Post');f3.add(params,'bloomStrength',0,2,0.01).onChange(applyParams);f3.add(params,'bloomRadius',0,1,0.01).onChange(applyParams);f3.add(params,'bloomThreshold',0,3,0.01).onChange(applyParams);
+  f3.add(params,'grain',0,0.15,0.001).onChange(applyParams);f3.add(params,'vignette',0,1,0.01).onChange(applyParams);
+  const fq=gui.addFolder('Performance');
+  fq.add(params,'autoRes').name('auto resolution');
+  fq.add(params,'renderScale',0.4,2,0.05).name('render scale').listen().onChange(v=>setScale(v));
+  fq.add(params,'bloomOn').name('bloom').onChange(v=>bloomPass.enabled=v);
+  gui.add({iso:()=>setIso(camera!==ortho)},'iso').name('toggle isometric (I)');
+}
+export const keys={};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='KeyI')setIso(camera!==ortho);if(e.code==='KeyR'){const o=['Off','Moderate','Heavy'];params.rain=o[(o.indexOf(params.rain)+1)%3];}if(e.code==='KeyH'){const h=document.getElementById('hud');h.style.display=h.style.display==='none'?'':'none';}});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+export function moveCamera(dt){
+  const sp=(keys.ShiftLeft||keys.ShiftRight?18:6)*dt*(camera===ortho?2/ortho.zoom:1);
+  const fwd=new V3().subVectors(controls.target,camera.position);fwd.y=0;if(fwd.lengthSq()<1e-6)return;fwd.normalize();const right=new V3(-fwd.z,0,fwd.x);const mv=new V3();
+  if(keys.KeyW)mv.add(fwd);if(keys.KeyS)mv.sub(fwd);if(keys.KeyD)mv.add(right);if(keys.KeyA)mv.sub(right);if(keys.KeyE)mv.y+=1;if(keys.KeyQ)mv.y-=1;
+  if(mv.lengthSq()===0)return;mv.normalize().multiplyScalar(sp);camera.position.add(mv);controls.target.add(mv);
+}
+export function setScale(v){params.renderScale=v;renderer.setPixelRatio(v);composer.setPixelRatio(v);onResize();}
+export function onResize(){persp.aspect=innerWidth/innerHeight;persp.updateProjectionMatrix();sizeOrtho();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);bloomPass.resolution.set(innerWidth,innerHeight);finalPass.uniforms.uRes.value.set(innerWidth,innerHeight);}
+addEventListener('resize',onResize);
+
+export const clock=new THREE.Clock();let fpsAcc=0,fpsN=0,lastAdj=0;
+export function frame(){
+  const dt=Math.min(clock.getDelta(),0.1),t=clock.elapsedTime;
+  moveCamera(dt);controls.update();
+  windU.uTime.value=t;skyMat.uniforms.uTime.value=t;finalPass.uniforms.uTime.value=t;updateMoths(t);updateWeather(dt,t);
+  composer.render();
+  const inf=renderer.info.render;const calls=inf.calls,tris=inf.triangles;renderer.info.reset();
+  fpsAcc+=dt;fpsN++;
+  if(fpsAcc>1){const fps=fpsN/fpsAcc;fpsAcc=0;fpsN=0;
+    if(params.autoRes&&clock.elapsedTime-lastAdj>2){
+      if(fps<48&&params.renderScale>0.55){setScale(Math.max(0.55,+(params.renderScale-0.1).toFixed(2)));lastAdj=clock.elapsedTime;}
+      else if(fps>58&&params.renderScale<params.maxScale){setScale(Math.min(params.maxScale,+(params.renderScale+0.05).toFixed(2)));lastAdj=clock.elapsedTime;}}
+    document.getElementById('fps').innerHTML=`${fps.toFixed(0)} fps · res ${Math.round(params.renderScale*100)}% · ${calls} draws · ${(tris/1e3).toFixed(0)}k tris<br>rain: ${params.rain} · wind ${windLabel()}`;}
+}
+
+/* ---------- test hooks (used for automated screenshots) ---------- */
+export const VIEWS={
+  hero:{p:[23,13.5,28],t:[0,1.5,-2.5]},
+  iso:{iso:true},
+  canopy:{p:[9,2.2,10.5],t:[-1,2.2,-3]},
+  road:{p:[-6,1.7,25],t:[-1,1.2,8]},
+  shop:{p:[4,1.8,-5.5],t:[0,1.6,-14]},
+  car:{p:[-15,3,27],t:[-21,0.8,19]},
+  side:{p:[-17.5,3,1.5],t:[-6,1.5,-10]},
+  pole:{p:[-4,12,26],t:[-14,0,12]},
+  edge:{p:[2,2.4,13],t:[-1,3.6,4]},
+  top:{p:[-4.3,4.7,7.5],t:[-4.3,0,-1]},
+};
+window.__shot=(name,tt=3)=>{const v=VIEWS[name];if(v.iso){setIso(true);}else{setIso(false);persp.position.set(...v.p);controlsP.target.set(...v.t);controlsP.update();}
+  windU.uTime.value=tt;skyMat.uniforms.uTime.value=tt;updateMoths(tt);updateWeather(0,tt,true);composer.render();return true;};
+window.__bench=(n=2)=>{const gl=renderer.getContext();const px=new Uint8Array(4);composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);renderer.info.reset();const t=performance.now();for(let i=0;i<n;i++){composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);}return {ms:(performance.now()-t)/n,calls:renderer.info.render.calls,tris:renderer.info.render.triangles};};
+window.__set=(o)=>{Object.assign(params,o);applyParams();};
+window.__dbg={lights,renderer,scene,world,THREE,get rain(){return rainMesh},get splash(){return splashMesh},rainU,weather};
+
+/* ======================================================================
+   Build
+   ====================================================================== */
+(async function main(){
+  try{
+    await progress('Mixing concrete…',0.05);buildMaterials();
+    await progress('Breaking the road…',0.25);buildRoad();
+    await progress('Pouring the forecourt…',0.45);buildGround();buildCanopy();buildPumps();
+    await progress('Stocking the shop…',0.55);buildShop();buildSigns();buildDerelict();
+    await progress('Letting it grow over…',0.7);buildVegetation();
+    await progress('Switching the lights on…',0.88);buildSky();buildPost();
+    renderPass.camera=camera;
+    mergeStatic();
+    setupWetMaterials();
+    buildGUI();applyParams();
+    buildEnv();
+    buildWeather();updateRainLights();updateWeather(0,0,true);
+    renderer.shadowMap.needsUpdate=true;
+    document.getElementById('loading').style.display='none';
+    if(TEST){window.__ready=true;}else{renderer.setAnimationLoop(frame);}
+  }catch(e){console.error(e);document.getElementById('loadmsg').textContent='Error: '+e.message;window.__ready='error';}
+})();
