@@ -75,18 +75,31 @@ export function heightAt(x, z) {
   return h;
 }
 
+// ---- sightline corridors --------------------------------------------
+// The player only looks out from the station roof (eye ~7.4 m), so nearby
+// trees would wall off the horizon. Keep three corridors fairly clear:
+// east down to the lake, north over the suburbs, south towards the town.
+export function viewCorridor(x, z) {
+  const r = Math.hypot(x, z); if (r < 150) return 1;
+  const az = Math.atan2(x, -z);                       // 0 north, +PI/2 east
+  const band = (c, w, r1) => (1 - smooth(w * 0.6, w, Math.abs(Math.atan2(Math.sin(az - c), Math.cos(az - c))))) * (1 - smooth(r1 * 0.8, r1, r));
+  const k = Math.max(band(Math.PI / 2 + 0.05, 0.42, 1700) * 0.92, band(0, 0.75, 700) * 0.75, band(Math.PI, 0.55, 1300) * 0.7);
+  return 1 - k;
+}
+
 // ---- region masks: forest density, lake, urban (0..1) -----------------
 export function forestDensity(x, z) {
   const r = Math.hypot(x, z), n = -z;
   let f = 0.08 + 0.42 * smooth(0.25, 0.6, fbm(x * 0.0012 + 7, z * 0.0012, 4) * 0.5 + 0.5);   // scattered regrowth
   f = Math.max(f, smooth(-450, -900, x) * 0.95);                                         // west ridge forest
-  if (x > 300) { const d = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35); f = Math.max(f, smooth(700, 1500, x) * 0.85 * smooth(LAKE.r * 0.95, LAKE.r * 1.12, d)); }
+  if (x > 300) { const d = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35); f = Math.max(f, smooth(700, 1500, x) * 0.85 * smooth(LAKE.r * 0.95, LAKE.r * 1.12, d) * smooth(LAKE.x - 700, LAKE.x + 300, x + Math.abs(z - LAKE.z) * 0.6)); }
   f = Math.max(f, smooth(2800, 5200, n) * 0.9);                                         // foothills & front range bush
   // suburbs (north, 0.3-3.5 km) and town (south, 1.2-4 km) are mostly cleared land
   const sub = smooth(250, 450, n) * (1 - smooth(3200, 4200, n)) * (1 - smooth(2200, 3400, Math.abs(x)));
   const town = smooth(900, 1400, z) * (1 - smooth(3800, 4800, z)) * (1 - smooth(1800, 2800, Math.abs(x)));
   f *= 1 - 0.75 * Math.max(sub, town);
   f *= smooth(110, 200, r);
+  f *= viewCorridor(x, z);
   return clamp(f, 0, 1);
 }
 export function urbanMask(x, z) {
@@ -264,7 +277,7 @@ export function buildTerrain() {
   const mat = terrainMaterial();
   const matFine = terrainMaterial(); matFine.polygonOffset = true; matFine.polygonOffsetFactor = -1; matFine.polygonOffsetUnits = -6;
   const inMtn = (a, r) => r > MTN.r0 + 250 && a > MTN.a0 + 0.02 && a < MTN.a1 - 0.02;
-  const base = buildPolar({ a0: -Math.PI, a1: Math.PI, cols: 480, r0: 120, r1: WORLD_HALF, rows: 270, chunks: 24, bands: 4, mat,
+  const base = buildPolar({ a0: -Math.PI, a1: Math.PI, cols: 480, r0: 60, r1: WORLD_HALF, rows: 270, chunks: 24, bands: 4, mat,
     drop: (a, r) => inMtn(a, r) });
   const fine = buildPolar({ a0: MTN.a0, a1: MTN.a1, cols: 660, r0: MTN.r0, r1: WORLD_HALF, rows: 260, chunks: 16, bands: 3, mat: matFine, skirt: 30, polygonOffset: true });
   terrainMeshes = [...base, ...fine];

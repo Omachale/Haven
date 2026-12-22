@@ -61,7 +61,7 @@ export function setIso(on){setView(on?'Iso':'Free');}
 let drag=null;
 canvasEl.addEventListener('pointerdown',e=>{if(viewMode!=='Roof')return;drag={x:e.clientX,y:e.clientY};canvasEl.setPointerCapture(e.pointerId);});
 canvasEl.addEventListener('pointermove',e=>{if(!drag)return;const k=THREE.MathUtils.degToRad(roof.fov)/innerHeight;
-  roof.yaw+=(e.clientX-drag.x)*k;roof.pitch=clamp(roof.pitch+(e.clientY-drag.y)*k,-1.2,1.2);drag={x:e.clientX,y:e.clientY};});
+  roof.yaw+=(e.clientX-drag.x)*k;roof.pitch=clamp(roof.pitch-(e.clientY-drag.y)*k,-1.2,1.2);drag={x:e.clientX,y:e.clientY};});
 canvasEl.addEventListener('pointerup',()=>{drag=null;});
 canvasEl.addEventListener('wheel',e=>{if(viewMode!=='Roof')return;e.preventDefault();roof.binoc=false;roof.targetFov=clamp(roof.targetFov*Math.pow(1.0015,e.deltaY),2.5,75);},{passive:false});
 export function toggleBinoculars(){if(viewMode!=='Roof')setView('Roof');roof.binoc=!roof.binoc;roof.targetFov=roof.binoc?6:60;}
@@ -75,7 +75,7 @@ export function updateRoof(dt,keys={}){
   if(keys.KeyW)p.addScaledVector(f,sp);if(keys.KeyS)p.addScaledVector(f,-sp);if(keys.KeyD)p.addScaledVector(r,sp);if(keys.KeyA)p.addScaledVector(r,-sp);
   p.x=clamp(p.x,ROOF.x0,ROOF.x1);p.z=clamp(p.z,ROOF.z0,ROOF.z1);p.y=ROOF.y;
   roofCam.fov=roof.fov;roofCam.aspect=innerWidth/innerHeight;roofCam.updateProjectionMatrix();
-  roofCam.rotation.set(0,0,0);roofCam.rotateY(-roof.yaw);roofCam.rotateX(-roof.pitch);
+  roofCam.rotation.set(0,0,0);roofCam.rotateY(-roof.yaw);roofCam.rotateX(roof.pitch);
   mask.style.display=roof.fov<14?'block':'none';
 }
 // where the rain volume etc. should centre

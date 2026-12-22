@@ -1,0 +1,107 @@
+# Haven — world plan
+
+A small, atmospheric post-apocalyptic game about sheltering from rain and dark.
+The player never leaves the **Haven** service station. They can climb onto the
+canopy roof and use binoculars to look out over a ruined world. The tone is
+dark, sometimes horror. It must work at night, dawn, day and dusk.
+
+## Ground rules
+
+- **One viewpoint.** Everything beyond about 150 m is only ever seen from the
+  station roof (eye height ≈ 7.4 m), usually through binoculars (≈ 6° field of view).
+  Build for that view: station-facing sides, roofs and silhouettes matter; backs don't.
+- **Detail where the lens lands.** Use cut-outs (impostors), painted façades and
+  viewer-facing texture projection rather than raw geometry.
+- **Blockers are allowed but rationed.** Ridges, tree lines and tall buildings
+  may hide areas the player never needs to see.
+- **Sightline corridors.** Trees near the station would wall off the horizon, so
+  `viewCorridor()` in `src/world/terrain.js` keeps three corridors fairly clear:
+  east (down to the lake), north (suburbs), south (town).
+- **Budget.** A mid-range laptop should hold ~45–60 fps at 1080p with auto
+  resolution on. Measure with `tools/shoot.py` (software renderer, relative
+  numbers only) and ask Luke for real fps from the on-screen counter.
+
+## World layout (north = −z, east = +x, station at the origin)
+
+| Direction | Distance | Content | Status |
+|---|---|---|---|
+| North | 0.3–3.5 km | Suburbs, tree-lined streets, school, church, supermarket, water tower | Arc 2–3 |
+| North | 3–6 km | Foothills, regrowth bush | Done (arc 1) |
+| North | 6–8 km | Bush-clad front ranges (500–900 m) with tree-fringed crests | Done (arc 1) |
+| North | 10–13 km | Snowy main range (1.5–2.5 km peaks) | Done (arc 1) |
+| South | 1.2–4 km | Town centre: main street, 3–6 storey blocks, spire, collapsed and burned blocks | Arc 4 |
+| South | 7–11 km | Low hills on the horizon | Done (arc 1) |
+| East | 0.2–1.5 km | Open paddock sloping down (sightline) | Done (arc 1) |
+| East | 1.3–3.7 km | Lake (y = −15) with forested shores, a few houses, jetty, mist | Lake done; houses/jetty in arc 5 |
+| West | 0.4–3 km | Forested ridge — closes the view along the highway | Done (arc 1) |
+| E–W | through station | The old state highway (`z ≈ 17`) | Corridor flattened; far road surface in arc 6 |
+
+Key constants: `LAKE` and `heightAt()`, `forestDensity()`, `urbanMask()` and
+`viewCorridor()` in `src/world/terrain.js`. Layout constants for the station are
+in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
+
+## Rendering architecture
+
+- **Two layers.** `farScene` (sky, terrain, mountains, distant forests) is drawn first
+  with `farCam` (near 20 m, far 32 km). Then the station `scene` is drawn on top with
+  a cleared depth buffer (`post.js`). The near ground is a 160 m disc that dissolves
+  (alpha hash) into the far terrain between 110 and 160 m. Anything inside 160 m
+  must live in the **near** scene (`world` group); anything beyond goes in
+  `farScene`.
+- **Shared haze.** One `FogExp2` is shared by both scenes (`atmosphere.js`). Clear
+  air is ~0.00006; rain adds up to ~0.0085, so heavy rain hides the distance.
+- **Time of day.** `params.time` (hours). The sun crosses the **north** (southern
+  hemisphere). Colours are keyframed by sun elevation in `atmosphere.js`. Shadows
+  and reflections are re-baked when the time settles.
+- **Terrain.** Polar meshes centred on the station: a base mesh from 60 m to 22 km,
+  plus a finer northern sector for crisp ridgelines. They're chunked by angle and
+  radius for culling. Biomes are worked out per pixel (grass, bush, scrub, rock,
+  snow) from height, slope and a baked 512² region map (R forest, G lake,
+  B urban). On slopes, the bush canopy uses a cylindrical projection around the
+  station, so crowns stay round on screen. Gullies are darkened by baked cavity.
+- **Impostor trees.** `impostors.js` bakes 8 variants (3 broadleaf, cabbage tree,
+  2 podocarp, tree fern, dead tree) from the real 3D generators into a
+  2048×512 atlas. Cut-outs face the station and are bucketed by sector and
+  distance band for culling. An extra fringe of trees runs along visible
+  ridge crests.
+- **Views.** Free orbit, isometric (`I`), roof lookout (`V` to cycle, mouse-look,
+  WASD walks the roof), binoculars (`B`, wheel to zoom). `T` cycles time presets.
+
+## Arcs
+
+1. **Foundations and the mountains** — done. Modules, far layer, time of day, haze,
+   roof and binoculars, terrain, ranges, lake basin, west ridge, impostor forests,
+   sightline corridors.
+2. **Near suburbs (north, 0.3–1.5 km)** — kit of NZ houses (weatherboard bungalow,
+   state house, brick-and-tile, 70s two-storey). Street grid with tree-lined roads.
+   Damage states: burned to the frame (chimney standing), roof iron peeled,
+   boarded up, nearly intact. Plus fences, cars and overgrown sections.
+3. **Larger buildings and far suburbs** — school, church, supermarket, water tower,
+   power lines, out to the foothills.
+4. **Town centre (south)** — shopfront main street, 3–6 storey blocks, spire or
+   clock tower, a collapsed building, a burned block.
+5. **East** — lake shore houses, jetty, boatshed, mist on the water, better water.
+6. **Near ring (0–300 m)** — what you see without binoculars: neighbouring
+   properties, far road surface, power poles, a ruined car yard.
+7. **Life and horror** — shadowy figures between buildings and in windows,
+   distant fires and smoke at night, a single lit window, birds, lightning.
+8. **Polish** — performance, weather × time-of-day interplay, sound hooks.
+
+## Working method (each session)
+
+1. Read this file and `CLAUDE.md`. `git pull`.
+2. Build the arc's builder in `src/world/<area>.js` and call it from `src/world/world.js`.
+3. Judge it from the roof with `tools/shoot.py` views (`roofN/E/S/W`,
+   `binoN/NE/NW/E/W/S`, `peaks`) at times 23, 5.95, 13 and 18.1. Fix what looks wrong.
+4. Benchmark (`tools/shoot.py` prints ms, draws and tris). Keep the far world lean.
+5. Update the status table and "Known issues" here. Commit, push, publish the page.
+
+## Known issues / ideas
+
+- The station's own trees north of the shop still cut into the binocular view
+  from the middle of the canopy. Walk to the canopy corners, or thin them later.
+- Lake water is a flat sky reflection: no ripples or shore foam yet (arc 5).
+- Mountains read a little "pyramidal" close up in binoculars. Erosion-style gullies
+  (a ridged warp) or a rock detail texture would help.
+- The near ground beyond the grass (40–160 m) is a plain texture: arc 6 adds cover.
+- Distant impostors aren't affected by wind. Fine at that distance.

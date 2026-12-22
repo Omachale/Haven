@@ -93,8 +93,8 @@ export const VIEWS={
   top:{p:[-4.3,4.7,7.5],t:[-4.3,0,-1]},
   // roof lookout: yaw 0 = north (mountains), PI/2 = east (lake), PI = south (town), -PI/2 = west (ridge)
   over:{p:[600,420,2600],t:[0,0,-5000]}, overW:{p:[2600,300,400],t:[-4000,0,0]},
-  roofN:{roof:[0,-0.02,60]}, roofE:{roof:[Math.PI/2,-0.05,60]}, roofS:{roof:[Math.PI,-0.05,60]}, roofW:{roof:[-Math.PI/2,-0.03,60]},
-  binoN:{roof:[0,-0.035,6]}, binoNE:{roof:[0.45,-0.03,6]}, binoNW:{roof:[-0.5,-0.02,6]}, binoE:{roof:[1.45,-0.02,6]}, binoW:{roof:[-1.4,-0.02,6]},
+  roofN:{roof:[0,0.0,60]}, roofE:{roof:[Math.PI/2,-0.03,60]}, roofS:{roof:[Math.PI,-0.04,60]}, roofW:{roof:[-Math.PI/2,-0.02,60]},
+  binoN:{roof:[0,0.035,6]}, peaks:{roof:[0.3,0.12,14]}, seam:{roof:[0.3,-0.12,14]}, binoNE:{roof:[0.45,0.02,6]}, binoNW:{roof:[-0.5,0.03,6]}, binoE:{roof:[1.45,0.0,6]}, binoW:{roof:[-1.4,0.01,6]}, binoS:{roof:[Math.PI,0.0,6]},
 };
 window.__shot=(name,tt=3)=>{const v=VIEWS[name];
   if(v.iso){setView('Iso');}else if(v.roof){setView('Roof');roof.yaw=v.roof[0];roof.pitch=v.roof[1];roof.fov=roof.targetFov=v.roof[2];roof.binoc=v.roof[2]<14;updateRoof(0.016);}

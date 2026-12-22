@@ -186,8 +186,7 @@ export function buildImpostors(fineGrid) {
     }
   };
   // near band: scattered regrowth only, sparse, and the view north kept fairly open
-  const openNorth = (x, z) => (-z > 0 && Math.abs(Math.atan2(x, -z)) < 0.9) ? 0.35 : 1;
-  scatter(50, 700, 60000, 2600, (d, r, x, z) => Math.pow(d, 2.2) * 0.9 * smooth(50, 90, r) * openNorth(x, z));
+  scatter(50, 700, 60000, 2000, (d, r, x, z) => Math.pow(d, 2.2) * 0.9 * smooth(50, 90, r) * (x < -450 ? 1 : 0.4));
   // far band: forests proper
   scatter(700, 9500, 260000, 46000, (d) => Math.pow(d, 1.6));
   // 2) tree fringe along visible crests of the foothills and front range
