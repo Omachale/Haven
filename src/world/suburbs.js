@@ -263,6 +263,8 @@ function ribbon(A, u0, v0, u1, v1, halfW, col, lift = 0.12, step = 18, uvScale =
 
 // ---- build -----------------------------------------------------------------
 export let suburbStats = {};
+// other areas can queue houses ({x, z, face: V3, style, state, far}) or builders (fn(chunkFor, house, R))
+export const extraHouses = [], extraBuilders = [];
 export function buildSuburbs() {
   rng = mulberry32(777); LIT.count = 0;
   const atlas = buildFacadeAtlas(), roofTex = buildRoofTextures();
@@ -378,6 +380,8 @@ export function buildSuburbs() {
       prev = top;
     }
   }
+  for (const h of extraHouses) { const A = chunkFor(h.x, h.z); house(A, h.x, h.z, h.face, h.style, h.state, !!h.far); nHouses++; }
+  for (const fn of extraBuilders) fn(chunkFor, house, R, trees);
   // assemble
   let draws = 0, tris = 0;
   for (const c of chunks.values()) for (const k of ['street', 'walls', 'iron', 'tiles', 'solids']) {

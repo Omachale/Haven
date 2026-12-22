@@ -288,9 +288,5 @@ export function buildTerrain() {
   terrainMeshes.fineGrid = fine.grid;
   terrainMeshes.forEach(m => { m.receiveShadow = false; m.castShadow = false; farScene.add(m); });
 
-  // lake
-  const wg = new THREE.CircleGeometry(LAKE.r * 1.6, 96); wg.rotateX(-Math.PI / 2); wg.scale(1, 1, 1 / 1.35); wg.translate(LAKE.x, LAKE.y, LAKE.z);
-  const water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x0a0f12, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.0 }));
-  farScene.add(water);
   return terrainMeshes;
 }

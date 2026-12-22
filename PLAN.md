@@ -32,7 +32,7 @@ dark, sometimes horror. It must work at night, dawn, day and dusk.
 | South | 1.5–3.1 km | Town centre on rising land: main street with verandas, offices, flats, sheds, hotel with dying neon, church spire, clock tower, water tower, car park, supermarket, collapsed and burned blocks | Done (arc 4) |
 | South | 7–11 km | Low hills on the horizon | Done (arc 1) |
 | East | 0.2–1.5 km | Open paddock sloping down (sightline) | Done (arc 1) |
-| East | 1.3–3.7 km | Lake (y = −15) with forested shores, a few houses, jetty, mist | Lake done; houses/jetty in arc 5 |
+| East | 1.3–3.7 km | Lake (y = −15): fake-reflection water, mist, shore houses, jetty, boatshed, dinghy | Done (arc 5) |
 | West | 0.4–3 km | Forested ridge — closes the view along the highway | Done (arc 1) |
 | E–W | through station | The old state highway (`z ≈ 17`) | Corridor flattened; far road surface in arc 6 |
 
@@ -87,7 +87,13 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
    water tower, car park, FRESHMART supermarket, collapsed office, burned block.
    About 860 buildings, ~170k triangles, 16 draw calls. "Station Road" curves from the
    highway to the town.
-5. **East** — lake shore houses, jetty, boatshed, mist on the water, better water.
+5. **East / lake** — done. `src/world/lake.js`. Water is a custom shader: for each
+   azimuth from the station we bake the far-shore distance and treeline height
+   (`bakeShore`). The shader puts the mirrored bank where geometry says it must be,
+   sky elsewhere, plus gentle ripples (keep them gentle: at grazing angles small
+   tilts wreck the reflection), sun glitter and a moon path. Mist banks thicken at
+   night and dawn. Shore houses, jetty and boatshed go through the suburb kit via
+   `extraHouses` / `extraBuilders` (`suburbs.js`).
 6. **Near ring (0–300 m)** — what you see without binoculars: neighbouring
    properties, far road surface, power poles, a ruined car yard.
 7. **Life and horror** — shadowy figures between buildings and in windows,
@@ -113,7 +119,6 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
 
 - The station's own trees north of the shop still cut into the binocular view
   from the middle of the canopy. Walk to the canopy corners, or thin them later.
-- Lake water is a flat sky reflection: no ripples or shore foam yet (arc 5).
 - Mountains read a little "pyramidal" close up in binoculars. Erosion-style gullies
   (a ridged warp) or a rock detail texture would help.
 - The near ground beyond the grass (40–160 m) is a plain texture: arc 6 adds cover.
