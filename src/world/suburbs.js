@@ -147,7 +147,7 @@ function house(A, x, z, face, styleName, state, far) {
       else tile = rng() < (front ? 0.62 : 0.45) ? fill('win') : fill('plain');
       if (state === 'boarded' && fam !== 'ST' && rng() < 0.06) tile = fam === 'WB' ? T.GRAFFITI_WB : T.GRAFFITI_BR;
       if (state === 'damaged' && front && fam === 'BR' && rng() < 0.04) tile = T.GRAFFITI_BR;
-      const lit = (tile % 8 === T.CURTAIN && tile < 24 && LIT.count < 3 && rng() < 0.08) ? 1 : 0;
+      const lit = (front && LIT.allow && tile % 8 === T.CURTAIN && tile < 24 && LIT.count < 4 && rng() < 0.3) ? 1 : 0;
       if (lit) LIT.count++;
       A.walls.cur.aLit = lit;
       let hTop = H / storeys * (s + 1), hBot = H / storeys * s;
@@ -312,7 +312,7 @@ export function buildSuburbs() {
         const style = farBand ? pick(['bungalow', 'state', 'state', 'brick', 'two70s']) : pick(['bungalow', 'bungalow', 'state', 'state', 'brick', 'two70s']);
         const state = chooseState(v);
         const A = chunkFor(x, z);
-        const litBefore = LIT.count;
+        const litBefore = LIT.count; LIT.allow = side === 1 && state !== 'burned' && v < 1300 && rng() < 0.05;
         house(A, x, z, faceDir, style, state, farBand);
         if (LIT.count > litBefore) LIT.where = (LIT.where || []).concat([[Math.round(x), Math.round(z)]]);
         nHouses++; if (state === 'burned') nBurned++;
