@@ -94,8 +94,14 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
    tilts wreck the reflection), sun glitter and a moon path. Mist banks thicken at
    night and dawn. Shore houses, jetty and boatshed go through the suburb kit via
    `extraHouses` / `extraBuilders` (`suburbs.js`).
-6. **Near ring (0–300 m)** — what you see without binoculars: neighbouring
-   properties, far road surface, power poles, a ruined car yard.
+6. **Near ring (0–600 m)** — first pass done (`src/world/nearring.js`): highway
+   continues to the horizon both ways, highway power poles, farmhouse + sheds +
+   tank across the road, burned house and hay barn to the south-west, boarded
+   house north-east, ruined car yard, "PINE RIDGE — A safe place to raise a
+   family" billboard (graffiti: LIES), burned-out truck, paddock fences, scrub.
+   Still to do: wires on the highway poles, a culvert/bridge, letterboxes,
+   livestock bones or a dead horse, more variety in the 40–160 m band (it's in the
+   near scene and is currently just ground and grass).
 7. **Life and horror** — shadowy figures between buildings and in windows,
    distant fires and smoke at night, a single lit window, birds, lightning.
 8. **Polish** — performance, weather × time-of-day interplay, sound hooks.
@@ -123,3 +129,9 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
   (a ridged warp) or a rock detail texture would help.
 - The near ground beyond the grass (40–160 m) is a plain texture: arc 6 adds cover.
 - Distant impostors aren't affected by wind. Fine at that distance.
+- Load is heavier now (software benchmark: roof view ~1M triangles, ~300 draws;
+  free overview ~1.3M, ~440 draws). If Luke's laptop struggles, first options:
+  coarser terrain (`buildTerrain` cols/rows), fewer far impostors
+  (`scatter(700, 9500, …, 46000, …)`), drop suburb street trees beyond 2.4 km.
+- Load time grew (texture atlases, terrain, impostor bake): a few seconds on a
+  decent laptop.

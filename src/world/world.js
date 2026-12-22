@@ -4,6 +4,7 @@ import { buildSuburbs, updateSuburbs } from './suburbs.js';
 import { buildTown, updateTown } from './town.js';
 import { planLake, buildLake, updateLake } from './lake.js';
 import { weather } from '../weather.js';
+import { planNearRing, buildNearRing } from './nearring.js';
 
 // Distant world: terrain, mountains, forests and settlements. Each arc adds a
 // builder here (town centre, lake shore, near ring, life) and, if it animates,
@@ -13,9 +14,11 @@ export async function buildWorld(progress){
   await progress('Planting the forests…', 0.82);
   buildImpostors(t.fineGrid);
   planLake();
+  planNearRing();
   await progress('Building the suburbs…', 0.86);
   buildSuburbs();
   buildLake();
+  buildNearRing();
   await progress('Ruining the town…', 0.88);
   buildTown();
 }
