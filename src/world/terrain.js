@@ -34,6 +34,9 @@ export function heightAt(x, z) {
   // south: town plain stays fairly flat, low hills on the far horizon
   if (z > 0) { h *= mix(1, 0.45, smooth(600, 1500, z)); h += smooth(6500, 11000, z) * (120 + 140 * (fbm(x * 0.0005, z * 0.0005, 4) * 0.5 + 0.5)); }
 
+  // north: the suburbs sit on a gentle rise facing the station, so rows of houses
+  // stack up in view instead of hiding behind each other
+  if (n > 200) h += 34 * smooth(240, 2700, n) * (1 - smooth(2400, 3600, Math.abs(x)));
   // north: foothills, bush-clad front range, snowy main range
   if (n > 1200) {
     const fh = smooth(1600, 5200, n);
@@ -97,7 +100,7 @@ export function forestDensity(x, z) {
   // suburbs (north, 0.3-3.5 km) and town (south, 1.2-4 km) are mostly cleared land
   const sub = smooth(250, 450, n) * (1 - smooth(3200, 4200, n)) * (1 - smooth(2200, 3400, Math.abs(x)));
   const town = smooth(900, 1400, z) * (1 - smooth(3800, 4800, z)) * (1 - smooth(1800, 2800, Math.abs(x)));
-  f *= 1 - 0.75 * Math.max(sub, town);
+  f *= 1 - 0.92 * Math.max(sub, town);
   f *= smooth(110, 200, r);
   f *= viewCorridor(x, z);
   return clamp(f, 0, 1);

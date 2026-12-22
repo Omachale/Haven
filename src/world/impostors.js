@@ -125,7 +125,7 @@ export function impostorMaterial() {
 const quad = (() => { const g = new THREE.PlaneGeometry(1, 2); g.translate(0, 1, 0);
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 0.82, 0.57); return g; })();
 
-function buildInstanced(list, mat, parent) {
+export function buildInstanced(list, mat, parent) {
   if (!list.length) return null;
   const g = new THREE.InstancedBufferGeometry().copy(quad);
   const tiles = new Float32Array(list.length);
@@ -157,7 +157,7 @@ function chooseVariant(x, z, h) {
   return rnd < 0.68 ? pick(VARIANT.broad) : rnd < 0.84 ? VARIANT.cabbage[0] : rnd < 0.93 ? pick(VARIANT.podo) : VARIANT.dead[0];
 }
 const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15]];
-function makeTree(x, z, v, scale = 1) {
+export function makeTree(x, z, v, scale = 1) {
   const y = heightAt(x, z) - 0.4;
   const hr = HEIGHTS[v], h = R(hr[0], hr[1]) * scale;
   const k = R(0.95, 1.35), warm = R(-0.06, 0.08);
@@ -166,9 +166,10 @@ function makeTree(x, z, v, scale = 1) {
 }
 
 export let impostorStats = {};
+export let impostorMat = null;
 export function buildImpostors(fineGrid) {
   bakeAtlas();
-  const mat = impostorMaterial();
+  const mat = impostorMat = impostorMaterial();
   const near = [], far = [];
   // 1) polar-log scatter: roughly constant density per unit of screen area
   const scatter = (r0, r1, tries, cap, accept) => {
