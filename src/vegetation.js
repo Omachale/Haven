@@ -104,7 +104,7 @@ export function buildVegetation(){
   // grass tufts (instanced)
   const tuft=GeoBuf();const tr=mulberry32(5);
   for(let bl=0;bl<6;bl++){const a=tr()*6.28,lean=0.15+tr()*0.45,rad=tr()*0.08;const ox=Math.cos(a)*rad,oz=Math.sin(a)*rad;const dir=new V3(Math.cos(a)*lean,1,Math.sin(a)*lean);
-    const h=0.6+tr()*0.4,w=0.022+tr()*0.012;const side=new V3(-Math.sin(a),0,Math.cos(a));const base=tuft.pos.length/3;const S=3;
+    const h=0.6+tr()*0.4,w=0.022+tr()*0.012;const side=new V3(-Math.sin(a),0,Math.cos(a));const base=tuft.pos.length/3;const S=2;
     for(let i=0;i<=S;i++){const t=i/S;const p=new V3(ox+dir.x*t*h*0.5,t*h,oz+dir.z*t*h*0.5);p.x+=dir.x*t*t*h*0.6;p.z+=dir.z*t*t*h*0.6;p.y-=t*t*h*lean*0.4;
       const ww=w*(1-t*0.92);for(const s of [-1,1]){tuft.pos.push(p.x+side.x*ww*s,p.y,p.z+side.z*ww*s);tuft.nor.push(dir.x*0.3,1,dir.z*0.3);tuft.uv.push((s+1)/2,t);
         const k=0.25+0.75*t;tuft.col.push(0.16*k+0.03,0.2*k+0.03,0.08*k+0.02);tuft.flex.push(t*t);}

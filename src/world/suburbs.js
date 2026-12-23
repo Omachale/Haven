@@ -323,7 +323,7 @@ export function buildSuburbs() {
         for (let k = 0; k < nT; k++) {
           const tu = uc + R(-front / 2 + 2, front / 2 - 2), tv = v + side * (6.6 + 1.5 + setback + depth + R(2, 18) * (rng() < 0.7 ? 1 : -0.35));
           const [tx, tz] = toWorld(tu, tv);
-          const vv = rng() < 0.12 ? VARIANT.cabbage[0] : rng() < 0.1 ? VARIANT.dead[0] : pick(VARIANT.broad);
+          const vv = rng() < 0.12 ? VARIANT.cabbage[0] : rng() < 0.1 ? VARIANT.dead[0] : pick(VARIANT.street);
           trees.push(makeTree(tx, tz, vv, R(0.45, 1.0)));
         }
         if (state !== 'intact' || rng() < 0.4) {
@@ -358,9 +358,10 @@ export function buildSuburbs() {
       if (!(v > 2400 && rng() < 0.5)) {
         const sp = farBand ? 16 : 13;
         for (let tu = -hw; tu < hw; tu += sp) {
-          if (rng() < 0.22 || streetsU.some(su => Math.abs(tu - su) < 10)) continue;
+          // the nearest streets get fewer trees so the binoculars can see into the suburb
+          if (rng() < 0.22 + 0.5 * (1 - smooth(700, 1300, v)) || streetsU.some(su => Math.abs(tu - su) < 10)) continue;
           const [tx, tz] = toWorld(tu + R(-1.5, 1.5), v + side * R(7.4, 8.6));
-          trees.push(makeTree(tx, tz, rng() < 0.08 ? VARIANT.dead[0] : pick(VARIANT.broad), R(0.75, 1.05)));
+          trees.push(makeTree(tx, tz, rng() < 0.08 ? VARIANT.dead[0] : pick(VARIANT.street), R(0.75, 1.05)));
         }
       }
     }

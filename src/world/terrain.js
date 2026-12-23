@@ -94,10 +94,13 @@ export function viewCorridor(x, z) {
 // ---- region masks: forest density, lake, urban (0..1) -----------------
 export function forestDensity(x, z) {
   const r = Math.hypot(x, z), n = -z;
-  let f = 0.08 + 0.42 * smooth(0.25, 0.6, fbm(x * 0.0012 + 7, z * 0.0012, 4) * 0.5 + 0.5);   // scattered regrowth
+  // scattered regrowth, gathered into groves and gully bush with open paddock between
+  const regrow = smooth(0.25, 0.6, fbm(x * 0.0012 + 7, z * 0.0012, 4) * 0.5 + 0.5);
+  const grove = smooth(0.44, 0.6, fbm(x * 0.0021 + 3.1, z * 0.0021 - 5.3, 3) * 0.5 + 0.5);
+  let f = 0.05 + regrow * (0.12 + 0.62 * grove);
   f = Math.max(f, smooth(-450, -900, x) * 0.95);                                         // west ridge forest
   if (x > 300) { const d = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35); f = Math.max(f, smooth(700, 1500, x) * 0.85 * smooth(LAKE.r * 0.95, LAKE.r * 1.12, d) * smooth(LAKE.x - 700, LAKE.x + 300, x + Math.abs(z - LAKE.z) * 0.6)); }
-  f = Math.max(f, smooth(2800, 5200, n) * 0.9);                                         // foothills & front range bush
+  f = Math.max(f, smooth(2800, 5200, n) * 0.9 * mix(0.25 + 0.75 * grove, 1, smooth(4300, 5600, n)));   // foothills (patchy) & front range bush
   // suburbs (north, 0.3-3.5 km) and town (south, 1.2-4 km) are mostly cleared land
   const sub = smooth(250, 450, n) * (1 - smooth(3200, 4200, n)) * (1 - smooth(2200, 3400, Math.abs(x)));
   const town = smooth(900, 1400, z) * (1 - smooth(3800, 4800, z)) * (1 - smooth(1800, 2800, Math.abs(x)));
@@ -174,11 +177,11 @@ export function terrainMaterial() {
         vec4 reg=texture2D(tRegion,(wp+uWorld)/(2.0*uWorld));
         vec4 nA=texture2D(tNoise,wp/1400.0), nB=texture2D(tNoise,wp/160.0), nC=texture2D(tNoise,wp/27.0);
         // canopy: top-down on flat ground; on slopes a cylindrical projection around the station
-        // (the only viewpoint) so crowns stay round on screen however foreshortened the slope is
+        // (the only viewpoint) so crowns stay round on screen however foreshortened the slope is.
+        // Sampled only where there is forest (with explicit gradients, so skipping is safe).
         float rr=length(wp);vec2 cyl=vec2(atan(wp.x,-wp.y)*rr,y*1.15);
+        vec2 dwx=dFdx(wp),dwy=dFdy(wp),dcx=dFdx(cyl),dcy=dFdy(cyl);
         float face=smoothstep(0.025,0.12,length(N.xz));
-        vec4 cp=mix(texture2D(tCanopy,wp/70.0),texture2D(tCanopy,cyl/120.0),face);
-        vec4 cp2=mix(texture2D(tCanopy,wp/23.0+0.37),texture2D(tCanopy,cyl/41.0+0.37),face);
         float jitter=(nB.r-0.5)*160.0+(nC.g-0.5)*40.0;
         // biome weights
         float snow=smoothstep(uSnow-80.0,uSnow+120.0,y+jitter*1.6-steep*520.0);
@@ -187,20 +190,28 @@ export function terrainMaterial() {
         float forest=clamp(reg.r*1.25+(nA.r-0.55)*0.6,0.0,1.0);forest=smoothstep(0.35,0.65,forest)*forestLine*(1.0-rock)*(1.0-snow);
         float scrub=(1.0-forestLine)*(1.0-rock)*(1.0-snow);
         float grass=clamp(1.0-forest-scrub-rock-snow,0.0,1.0);
-        // colours
-        float crown=cp.r*0.7+cp2.r*0.3;
-        vec3 cForest=mix(vec3(0.020,0.032,0.016),vec3(0.075,0.105,0.045),crown);
-        cForest*=mix(0.75,1.25,cp.g)*(0.85+0.3*nA.g);
-        cForest=mix(cForest,cForest*vec3(1.25,1.05,0.7),smoothstep(0.6,0.9,cp.g)*0.6); // some yellower crowns
+        vec3 col=vec3(0.0);
+        if(forest>0.002){
+          vec4 cp=vec4(0.0),cp2=vec4(0.0);
+          if(face<0.999){cp+=textureGrad(tCanopy,wp/70.0,dwx/70.0,dwy/70.0)*(1.0-face);cp2+=textureGrad(tCanopy,wp/23.0+0.37,dwx/23.0,dwy/23.0)*(1.0-face);}
+          if(face>0.001){cp+=textureGrad(tCanopy,cyl/120.0,dcx/120.0,dcy/120.0)*face;cp2+=textureGrad(tCanopy,cyl/41.0+0.37,dcx/41.0,dcy/41.0)*face;}
+          float crown=cp.r*0.7+cp2.r*0.3;
+          vec3 cForest=mix(vec3(0.020,0.032,0.016),vec3(0.075,0.105,0.045),crown);
+          cForest*=mix(0.75,1.25,cp.g)*(0.85+0.3*nA.g);
+          cForest=mix(cForest,cForest*vec3(1.25,1.05,0.7),smoothstep(0.6,0.9,cp.g)*0.6); // some yellower crowns
+          col+=cForest*forest;
+        }
         vec3 cGrass=mix(vec3(0.085,0.095,0.04),vec3(0.16,0.15,0.07),nC.g)*(0.8+0.4*nA.r);
         cGrass=mix(cGrass,cGrass*vec3(0.75,0.8,0.7),reg.b*0.6);
         vec3 cScrub=mix(vec3(0.16,0.14,0.08),vec3(0.24,0.21,0.12),nC.r)*(0.85+0.3*nB.r);
-        float st=texture2D(tNoise,vec2(wp.x/90.0,y/35.0)).b;
-        vec3 cRock=mix(vec3(0.09,0.085,0.08),vec3(0.24,0.23,0.215),st*0.7+nC.g*0.3);
-        vec3 cSnow=vec3(0.82,0.86,0.92)*(0.88+0.12*nC.r);
-        vec3 cMud=vec3(0.07,0.06,0.045);
-        vec3 col=cGrass*grass+cForest*forest+cScrub*scrub+cRock*rock+cSnow*snow;
-        col=mix(col,cMud,reg.g*smoothstep(-6.0,-15.0,y));
+        col+=cGrass*grass+cScrub*scrub;
+        if(rock>0.002){
+          vec2 sp=vec2(wp.x/90.0,y/35.0);
+          float st=textureGrad(tNoise,sp,vec2(dwx.x/90.0,dFdx(y)/35.0),vec2(dwy.x/90.0,dFdy(y)/35.0)).b;
+          col+=mix(vec3(0.09,0.085,0.08),vec3(0.24,0.23,0.215),st*0.7+nC.g*0.3)*rock;
+        }
+        col+=vec3(0.82,0.86,0.92)*(0.88+0.12*nC.r)*snow;
+        col=mix(col,vec3(0.07,0.06,0.045),reg.g*smoothstep(-6.0,-15.0,y));
         float cav=vCav;col*=mix(0.5,1.15,smoothstep(0.15,0.75,cav));
         diffuseColor.rgb=col;
       }`);
@@ -323,3 +334,6 @@ export function buildTerrain() {
 
   return terrainMeshes;
 }
+
+// test helper
+if (typeof window !== 'undefined') window.__terrain = { heightAt, groundAt, forestDensity, urbanMask, viewCorridor };

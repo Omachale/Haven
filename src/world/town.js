@@ -265,10 +265,10 @@ export function buildTown() {
       const [x, z] = tw(ac, bc);
       building(chunkFor(x, z), x, z, f, w, d, floors, kind, state, opts);
       n++;
-      if (rng() < 0.25) { const [tx, tz] = tw(ac + R(-w / 2, w / 2), bc - side * (d / 2 + R(2, 6))); trees.push(makeTree(tx, tz, rng() < 0.2 ? VARIANT.dead[0] : VARIANT.broad[(rng() * 3) | 0], R(0.4, 0.9))); }
+      if (rng() < 0.25) { const [tx, tz] = tw(ac + R(-w / 2, w / 2), bc - side * (d / 2 + R(2, 6))); trees.push(makeTree(tx, tz, rng() < 0.2 ? VARIANT.dead[0] : VARIANT.street[(rng() * 2) | 0], R(0.4, 0.9))); }
     }
     // street trees along the main street and the avenues
-    if (b === MAIN_B || rng() < 0.5) for (let ta = -900; ta < 900; ta += 16) { if (rng() < 0.35) continue; const [tx, tz] = tw(ta, b + side * (b === MAIN_B ? 7.5 : 5.5)); trees.push(makeTree(tx, tz, rng() < 0.15 ? VARIANT.dead[0] : VARIANT.broad[(rng() * 3) | 0], R(0.6, 0.95))); }
+    if (b === MAIN_B || rng() < 0.5) for (let ta = -900; ta < 900; ta += 16) { if (rng() < 0.35) continue; const [tx, tz] = tw(ta, b + side * (b === MAIN_B ? 7.5 : 5.5)); trees.push(makeTree(tx, tz, rng() < 0.15 ? VARIANT.dead[0] : VARIANT.street[(rng() * 2) | 0], R(0.6, 0.95))); }
   }
   // abandoned cars on the streets
   for (let k = 0; k < 140; k++) {

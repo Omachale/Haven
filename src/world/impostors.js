@@ -12,10 +12,11 @@ import { groundAt, groundUnder, forestDensity, LAKE } from './terrain.js';
    then drawn as flat cut-outs that always face the station. Because the
    player never leaves the station, a single facing is all we need, so
    thousands of trees cost about as much as a few hundred real ones.
-   Variants: 0-2 broadleaf, 3 cabbage tree, 4-5 podocarp, 6 tree fern, 7 dead.
+   Variants: 0-2 bush broadleaf, 3 cabbage tree, 4-5 podocarp, 6 tree fern, 7 dead,
+   8-9 open street trees.
    ====================================================================== */
-export const TILES = 8, TILE_W = 256, TILE_H = 512;
-export const VARIANT = { broad: [0, 1, 2], cabbage: [3], podo: [4, 5], fern: [6], dead: [7] };
+export const TILES = 10, TILE_W = 256, TILE_H = 512;
+export const VARIANT = { broad: [0, 1, 2], cabbage: [3], podo: [4, 5], fern: [6], dead: [7], street: [8, 9] };
 export let atlas = null;
 const frames = [];   // per variant: {H (frame height in m), treeH (actual tree height)}
 
@@ -108,6 +109,8 @@ function bakeAtlas() {
     () => bushTree(11, 'dome'), () => bushTree(13, 'oval'), () => bushTree(9, 'spread'),
     () => cabbageTree(0, 0, 6.5), () => podocarp(24, 1), () => podocarp(19, 2), () => treeFern(5.2),
     () => broadleafTree(0, 0, 12, { lean: 0.15 }),
+    // open, high-pruned street trees: you can see the houses through and under them
+    () => broadleafTree(0, 0, 11), () => broadleafTree(0, 0, 13, { lean: 0.12 }),
   ];
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
   cam.position.set(0, 0, 50); cam.lookAt(0, 0, 0);
@@ -195,7 +198,7 @@ function chooseVariant(x, z, h) {
   if (n > 2600) return rnd < 0.45 ? pick(VARIANT.podo) : rnd < 0.88 ? pick(VARIANT.broad) : VARIANT.fern[0];
   return rnd < 0.68 ? pick(VARIANT.broad) : rnd < 0.84 ? VARIANT.cabbage[0] : rnd < 0.93 ? pick(VARIANT.podo) : VARIANT.dead[0];
 }
-const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15]];
+const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15], [10, 16], [11, 18]];
 export function makeTree(x, z, v, scale = 1) {
   const hr = HEIGHTS[v], h = R(hr[0], hr[1]) * scale;
   // stand on the ground as drawn, sunk to the lowest point under the cut-out's width
@@ -221,7 +224,10 @@ export function buildImpostors(fineGrid) {
       if (Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.35) < LAKE.r * 0.97) continue;
       const d = forestDensity(x, z);
       if (rng() > accept(d, r, x, z)) continue;
-      const t = makeTree(x, z, chooseVariant(x, z));
+      let v = chooseVariant(x, z);
+      // farmland near the station: open specimen trees that you can see past, not bush domes
+      if (r < 1500 && x > -450 && VARIANT.broad.includes(v)) v = pick(VARIANT.street);
+      const t = makeTree(x, z, v);
       if (t.y > 1250) continue;
       (r < 165 ? near : far).push(t); n++;
     }

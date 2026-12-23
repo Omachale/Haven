@@ -104,11 +104,22 @@ window.__shot=(name,tt=3)=>{const v=VIEWS[name];
 window.__bench=(n=2)=>{const gl=renderer.getContext();const px=new Uint8Array(4);composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);renderer.info.reset();const t=performance.now();for(let i=0;i<n;i++){composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);}return {ms:(performance.now()-t)/n,calls:renderer.info.render.calls,tris:renderer.info.render.triangles};};
 window.__set=(o)=>{Object.assign(params,o);applyParams();};
 window.__atmo=atmo;window.__cam=()=>camera;
-window.__dbg={farScene,lights,renderer,scene,world,THREE,get rain(){return rainMesh},get splash(){return splashMesh},rainU,weather};
+window.__dbg={get composer(){return composer},get bloomPass(){return bloomPass},get renderPass(){return renderPass},farScene,lights,renderer,scene,world,THREE,get rain(){return rainMesh},get splash(){return splashMesh},rainU,weather};
 
 /* ======================================================================
    Build
    ====================================================================== */
+// Compile every shader now (rain, splashes and far areas included) so turning the camera
+// or starting the rain never stalls on a first-time shader build.
+async function warmUp(){
+  const hidden=[];
+  for(const sc of [scene,farScene])sc.traverse(o=>{if(!o.visible&&(o.isMesh||o.isPoints||o.isLineSegments||o.isGroup)){hidden.push(o);o.visible=true;}});
+  try{
+    if(renderer.compileAsync){await renderer.compileAsync(farScene,farCam);await renderer.compileAsync(scene,camera);}
+    else{renderer.compile(farScene,farCam);renderer.compile(scene,camera);}
+    composer.render();
+  }finally{hidden.forEach(o=>o.visible=false);}
+}
 (async function main(){
   try{
     await progress('Mixing concrete…',0.05);buildMaterials();
@@ -125,6 +136,7 @@ window.__dbg={farScene,lights,renderer,scene,world,THREE,get rain(){return rainM
     updateAtmosphere(0,true);
     buildWeather();updateRainLights();updateWeather(0,0,true);
     renderer.shadowMap.needsUpdate=true;
+    await progress('Warming up…',0.97);await warmUp();
     document.getElementById('loading').style.display='none';
     if(TEST){window.__ready=true;}else{renderer.setAnimationLoop(frame);}
   }catch(e){console.error(e);document.getElementById('loadmsg').textContent='Error: '+e.message;window.__ready='error';}
