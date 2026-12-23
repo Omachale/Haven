@@ -26,6 +26,8 @@ export const SUBURB = { v0: 345, v1: 3300, artU: -150 };
 const streetsV = []; { let v = SUBURB.v0; while (v < SUBURB.v1) { streetsV.push(v); v += v < 1800 ? 112 : 150; } }
 const streetsU = [-1650, -1250, -850, -480, SUBURB.artU, 420, 820, 1220, 1620];
 const halfWidth = (v) => Math.min(1900, 260 + 0.72 * v);
+// layout facts other modules need (creature paths)
+export const suburbLayout = { streetsV, halfWidth, CU, SU, litHouses: [], burned: [] };
 
 let rng = mulberry32(777);
 const R = (a, b) => a + (b - a) * rng();
@@ -316,8 +318,8 @@ export function buildSuburbs() {
         const A = chunkFor(x, z);
         const litBefore = LIT.count; LIT.allow = side === 1 && state !== 'burned' && v < 1300 && rng() < 0.05;
         house(A, x, z, faceDir, style, state, farBand);
-        if (LIT.count > litBefore) LIT.where = (LIT.where || []).concat([[Math.round(x), Math.round(z)]]);
-        nHouses++; if (state === 'burned') nBurned++;
+        if (LIT.count > litBefore) { LIT.where = (LIT.where || []).concat([[Math.round(x), Math.round(z)]]); suburbLayout.litHouses.push({ u: uc, v: vc, depth, x, z }); }
+        nHouses++; if (state === 'burned') { nBurned++; suburbLayout.burned.push({ u: uc, v: vc, x, z, side }); }
         // gardens: overgrown trees and shrubs (more where the house is gone or burned)
         const nT = (state === 'gone' || state === 'burned' ? 3 : 1) + (rng() < 0.5 ? 1 : 0);
         for (let k = 0; k < nT; k++) {

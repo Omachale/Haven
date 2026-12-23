@@ -5,6 +5,9 @@ import { buildTown, updateTown } from './town.js';
 import { planLake, buildLake, updateLake } from './lake.js';
 import { weather } from '../weather.js';
 import { planNearRing, buildNearRing } from './nearring.js';
+import { buildCreatures, updateCreatures } from './creatures.js';
+import { buildFires, updateFires } from './fires.js';
+import { farScene } from '../atmosphere.js';
 
 // Distant world: terrain, mountains, forests and settlements. Each arc adds a
 // builder here (town centre, lake shore, near ring, life) and, if it animates,
@@ -21,9 +24,13 @@ export async function buildWorld(progress){
   buildNearRing();
   await progress('Ruining the town…', 0.88);
   buildTown();
+  buildFires();
+  buildCreatures();
 }
 export function updateWorld(t){
   updateSuburbs();
   updateTown(t);
   updateLake(t, weather.amt);
+  updateFires(t, farScene.fog && farScene.fog.color);
+  updateCreatures(t);
 }

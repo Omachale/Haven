@@ -162,6 +162,7 @@ function townWallMaterial(atlas) {
 const townU = { uLit: { value: 0 } };
 
 export let townStats = {};
+export const townLayout = { MAIN_B, STREET_A, STREET_B, hotelRoof: null, burnedBlock: [] };
 export function buildTown() {
   rng = mulberry32(2026); neon.letters.length = 0;
   const atlas = buildTownAtlas(), roofTex = buildRoofTextures();
@@ -202,6 +203,7 @@ export function buildTown() {
     const L = place(-150, MAIN_B - 22, 24, 18, north);
     const res = building(L.A, L.x, L.z, north, 24, 18, 7, 'heritage', 'damaged', { noVerandah: false, litFloor: 4, litBay: 2 });
     neonSign(res.P(0, 9.5, res.H + 3.2), north, 'HOTEL', 3.2);
+    townLayout.hotelRoof = { a: res.P(-11, 3.5, res.H), b: res.P(11, 3.5, res.H) };   // behind the sign: only the upper body shows above it
   }
   { // post office with clock tower at the main street corner
     const L = place(140, MAIN_B - 18, 22, 16, north);
@@ -232,6 +234,7 @@ export function buildTown() {
   { // collapsed office block and a burned-out block on the main street
     const L = place(-420, MAIN_B + 26, 26, 22, EB.clone()); building(L.A, L.x, L.z, EB.clone(), 26, 22, 7, 'office', 'collapsed');
     for (let a = 240; a < 420; a += 18) { const Lb = place(a + 9, MAIN_B - 16, 18, 16, north); building(Lb.A, Lb.x, Lb.z, north, 16, 16, 2, 'heritage', 'burned'); }
+    townLayout.burnedBlock = [tw(290, MAIN_B - 16), tw(375, MAIN_B - 14)];
   }
   { // supermarket box with car park
     const L = place(640, -380, 60, 42, north); const res = building(L.A, L.x, L.z, north, 60, 42, 2, 'shed', 'damaged');
