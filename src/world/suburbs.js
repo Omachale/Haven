@@ -94,7 +94,9 @@ function chooseState(v) {
   return 'intact';
 }
 
-const LIT = { count: 0 };
+const LIT = { count: 0, here: 0 };
+// lit windows have their own random stream so tuning them doesn't reshuffle the suburb
+let litRng = mulberry32(31337);
 function house(A, x, z, face, styleName, state, far) {
   const st = STYLES[styleName];
   const fam = typeof st.fam === 'function' ? st.fam() : st.fam;
@@ -149,7 +151,9 @@ function house(A, x, z, face, styleName, state, far) {
       else tile = rng() < (front ? 0.62 : 0.45) ? fill('win') : fill('plain');
       if (state === 'boarded' && fam !== 'ST' && rng() < 0.06) tile = fam === 'WB' ? T.GRAFFITI_WB : T.GRAFFITI_BR;
       if (state === 'damaged' && front && fam === 'BR' && rng() < 0.04) tile = T.GRAFFITI_BR;
-      const lit = (front && LIT.allow && tile % 8 === T.CURTAIN && tile < 24 && LIT.count < 4 && rng() < 0.3) ? 1 : 0;
+      // a lit house: one or two of its front windows get curtains and a glow
+      let lit = 0;
+      if (front && LIT.allow && tile < 24 && (tile % 8 === T.CURTAIN || tile % 8 === T.WIN) && LIT.count < 10 && LIT.here < 2 && litRng() < 0.5) { tile = tile - (tile % 8) + T.CURTAIN; lit = 1; LIT.here++; }
       if (lit) LIT.count++;
       A.walls.cur.aLit = lit;
       let hTop = H / storeys * (s + 1), hBot = H / storeys * s;
@@ -268,7 +272,7 @@ export let suburbStats = {};
 // other areas can queue houses ({x, z, face: V3, style, state, far}) or builders (fn(chunkFor, house, R))
 export const extraHouses = [], extraBuilders = [];
 export function buildSuburbs() {
-  rng = mulberry32(777); LIT.count = 0;
+  rng = mulberry32(777); litRng = mulberry32(31337); LIT.count = 0;
   const atlas = buildFacadeAtlas(), roofTex = buildRoofTextures();
   const mats = {
     walls: wallMaterial(atlas),
@@ -316,7 +320,7 @@ export function buildSuburbs() {
         const style = farBand ? pick(['bungalow', 'state', 'state', 'brick', 'two70s']) : pick(['bungalow', 'bungalow', 'state', 'state', 'brick', 'two70s']);
         const state = chooseState(v);
         const A = chunkFor(x, z);
-        const litBefore = LIT.count; LIT.allow = side === 1 && state !== 'burned' && v < 1300 && rng() < 0.05;
+        const litBefore = LIT.count; LIT.here = 0; LIT.allow = side === 1 && state !== 'burned' && state !== 'gone' && v < 1500 && litRng() < 0.1;
         house(A, x, z, faceDir, style, state, farBand);
         if (LIT.count > litBefore) { LIT.where = (LIT.where || []).concat([[Math.round(x), Math.round(z)]]); suburbLayout.litHouses.push({ u: uc, v: vc, depth, x, z }); }
         nHouses++; if (state === 'burned') { nBurned++; suburbLayout.burned.push({ u: uc, v: vc, x, z, side }); }

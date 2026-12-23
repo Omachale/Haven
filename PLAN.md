@@ -131,7 +131,7 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
    near scene and is currently just ground and grass).
 7. **Life and horror** — first part done (`fires.js`, `creatures.js`): distant fires
    and smoke, and shadowy creatures on hidden routes at night (see above). Still to
-   do: figures *inside* lit windows, more lit windows (only one suburb house glows),
+   do: figures *inside* lit windows (nine suburb houses now glow, one or two windows each),
    birds by day, lightning in heavy rain, distant sounds (hooks), the odd creature
    that stops and *watches* the station from a gap for a long time.
 8. **Polish** — performance, weather × time-of-day interplay, sound hooks. Started:
