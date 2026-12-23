@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, clamp, smooth, mix, V3, windU, mkCanvas } from '../core.js';
 import { farScene, atmo } from '../atmosphere.js';
-import { heightAt } from './terrain.js';
+import { groundAt } from './terrain.js';
 import { TT, tileUV, buildTownAtlas, buildRoofTextures } from './facades.js';
 import { Acc, hexRGB, fade } from './suburbs.js';
 import { makeTree, buildInstanced, impostorMat, VARIANT } from './impostors.js';
@@ -31,7 +31,7 @@ const FLOOR = 3.5;
 // one building: centre (x,z) at ground, facing f (towards its street)
 function building(A, x, z, f, w, d, floors, kind, state, opts = {}) {
   const up = new V3(0, 1, 0), r = new V3().crossVectors(up, f).normalize();
-  let y0 = 1e9; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) y0 = Math.min(y0, heightAt(x + r.x * p * w / 2 + f.x * q * d / 2, z + r.z * p * w / 2 + f.z * q * d / 2));
+  let y0 = 1e9; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) y0 = Math.min(y0, groundAt(x + r.x * p * w / 2 + f.x * q * d / 2, z + r.z * p * w / 2 + f.z * q * d / 2));
   y0 -= 0.3;
   const o = new V3(x, y0, z), P = (a, b, h) => o.clone().addScaledVector(r, a).addScaledVector(f, b).addScaledVector(up, h);
   const tint = fade(hexRGB(pick(['#e6dccb', '#d8c7a8', '#c9d1cf', '#e3d3bd', '#b9b1a3', '#d4c4b0', '#a9b6ad', '#cfc6b9'])), R(0.1, 0.4));
@@ -182,7 +182,7 @@ export function buildTown() {
   const strip = (A, a0, b0, a1, b1, hw, col, lift = 0.15) => {
     const len = Math.hypot(a1 - a0, b1 - b0), n = Math.max(1, Math.ceil(len / 20)), da = (a1 - a0) / len, db = (b1 - b0) / len;
     for (let k = 0; k < n; k++) { const t0 = k / n, t1 = (k + 1) / n;
-      const pt = (t, s) => { const [x, z] = tw(mix(a0, a1, t) - db * s, mix(b0, b1, t) + da * s); return new V3(x, heightAt(x, z) + lift, z); };
+      const pt = (t, s) => { const [x, z] = tw(mix(a0, a1, t) - db * s, mix(b0, b1, t) + da * s); return new V3(x, groundAt(x, z) + lift, z); };
       A.quad(pt(t0, -hw), pt(t0, hw), pt(t1, hw), pt(t1, -hw), [0, 0, 1, 1], col); }
   };
   for (const b of STREET_B) for (let a = -980; a < 980; a += 200) { const [x, z] = tw(a + 100, b); const A = chunkFor(x, z); strip(A.street, a, b, Math.min(980, a + 200), b, b === MAIN_B ? 9 : 6, [0.13, 0.13, 0.135]); }
@@ -192,7 +192,7 @@ export function buildTown() {
     const [ex, ez] = tw(-130, -800), c = (t) => { const x = mix(40, ex, t * t * (3 - 2 * t)) + Math.sin(t * Math.PI) * 120, z = mix(24, ez, t); return [x, z]; };
     const A = chunkFor(0, 1200), N = 60;
     for (let k = 0; k < N; k++) { const [x0, z0] = c(k / N), [x1, z1] = c((k + 1) / N); const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz), px = -dz / l * 4.5, pz = dx / l * 4.5;
-      const p = (x, z) => new V3(x, heightAt(x, z) + 0.2, z);
+      const p = (x, z) => new V3(x, groundAt(x, z) + 0.2, z);
       A.street.quad(p(x0 - px, z0 - pz), p(x0 + px, z0 + pz), p(x1 + px, z1 + pz), p(x1 - px, z1 - pz), [0, 0, 1, 1], [0.12, 0.12, 0.125]); } }
 
   // ---- landmarks --------------------------------------------------------
@@ -215,13 +215,13 @@ export function buildTown() {
   { // church with a tall spire
     const L = place(-330, 210, 16, 32, EA.clone());
     building(L.A, L.x, L.z, EA.clone(), 16, 32, 3, 'church', rng() < 0.5 ? 'intact' : 'damaged');
-    const [tx, tz] = tw(-330, 210 - 20); const ty = heightAt(tx, tz) - 0.3;
+    const [tx, tz] = tw(-330, 210 - 20); const ty = groundAt(tx, tz) - 0.3;
     const T0 = new V3(tx, ty, tz);
     building(L.A, tx, tz, north, 7, 7, 5, 'stone', 'intact');
     pyramid(L.A.iron, T0.clone().add(new V3(0, 5 * FLOOR, 0)), 3.6, 22, [0.28, 0.3, 0.3]);
   }
   { // water tower on the higher ground at the back of town
-    const [x, z] = tw(520, 560); const y = heightAt(x, z); const A = chunkFor(x, z);
+    const [x, z] = tw(520, 560); const y = groundAt(x, z); const A = chunkFor(x, z);
     for (const [dx, dz] of [[-4, -4], [4, -4], [4, 4], [-4, 4]]) A.solids.box(new V3(x + dx, y + 11, z + dz), new V3(1, 0, 0), new V3(0, 0, 1), 0.3, 11, 0.3, [0.4, 0.4, 0.38]);
     cylinder(A.solids, new V3(x, y + 22, z), 6.5, 7, [0.62, 0.62, 0.6], 16);
     occupied.push([510 - 12, 530 + 12, 550 - 12, 570 + 12]);
@@ -272,7 +272,7 @@ export function buildTown() {
   }
   // abandoned cars on the streets
   for (let k = 0; k < 140; k++) {
-    const b = pick(STREET_B), a = R(-900, 900), [x, z] = tw(a, b + R(-4, 4)); const y = heightAt(x, z); const A = chunkFor(x, z);
+    const b = pick(STREET_B), a = R(-900, 900), [x, z] = tw(a, b + R(-4, 4)); const y = groundAt(x, z); const A = chunkFor(x, z);
     const ang = R(-0.5, 0.5) + (rng() < 0.15 ? 1.4 : 0), cr = EA.clone().applyAxisAngle(new V3(0, 1, 0), ang), cf = EB.clone().applyAxisAngle(new V3(0, 1, 0), ang);
     const burnt = rng() < 0.3, col = burnt ? [0.1, 0.07, 0.05] : fade(hexRGB(pick(['#7a1e1a', '#1e3a5a', '#cfcfcf', '#2a2a2a', '#5a5a3a', '#8a6a2a', '#e0e0d8'])), R(0.2, 0.6));
     A.solids.box(new V3(x, y + 0.55, z), cr, cf, 0.88, 0.38, 2.2, col); A.solids.box(new V3(x, y + 1.15, z).addScaledVector(cf, -0.2), cr, cf, 0.8, 0.27, 1.15, burnt ? col : [0.08, 0.09, 0.1]);

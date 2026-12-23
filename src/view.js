@@ -28,14 +28,19 @@ export const controlsO=new OrbitControls(ortho,canvasEl);controlsO.enableDamping
 controlsP.update();
 export let controls=controlsP;
 
-// binocular mask overlay (two overlapping circles)
+// binocular mask overlay: two eyepieces, slightly overlapping. A real SVG <mask>
+// (white = black overlay shows, black circles = cut-outs) so the overlap stays clear
+// (the old even-odd path painted the overlap black). Soft inner edge via blur.
 const mask=document.createElementNS('http://www.w3.org/2000/svg','svg');
 mask.setAttribute('style','position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none;z-index:4');
-mask.innerHTML='<path fill="#000" fill-rule="evenodd"/>';
+mask.innerHTML=`<defs><filter id="binoSoft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter>
+  <mask id="binoMask" maskUnits="userSpaceOnUse"><rect id="binoR" fill="#fff"/><g filter="url(#binoSoft)"><circle id="binoA" fill="#000"/><circle id="binoB" fill="#000"/></g></mask></defs>
+  <rect id="binoFill" fill="#000" mask="url(#binoMask)"/>`;
 document.body.appendChild(mask);
-function drawMask(){const w=innerWidth,h=innerHeight,r=Math.min(h*0.47,w*0.27),cx=w/2,cy=h/2,o=r*0.62;
-  const circ=(x)=>`M${x-r},${cy}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0Z`;
-  mask.querySelector('path').setAttribute('d',`M0,0H${w}V${h}H0Z${circ(cx-o)}${circ(cx+o)}`);
+function drawMask(){const w=innerWidth,h=innerHeight,o0=0.80,r=Math.min(h*0.48,w*0.49/(1+o0)),cx=w/2,cy=h/2,o=r*o0;
+  for(const id of ['binoR','binoFill']){const e=mask.querySelector('#'+id);e.setAttribute('x',0);e.setAttribute('y',0);e.setAttribute('width',w);e.setAttribute('height',h);}
+  const set=(id,x)=>{const c=mask.querySelector('#'+id);c.setAttribute('cx',x);c.setAttribute('cy',cy);c.setAttribute('r',r);};
+  set('binoA',cx-o);set('binoB',cx+o);
   mask.setAttribute('viewBox',`0 0 ${w} ${h}`);}
 drawMask();addEventListener('resize',drawMask);
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32, clamp, smooth, mix, fbm, V3 } from '../core.js';
 import { farScene, atmo } from '../atmosphere.js';
 import { windU } from '../core.js';
-import { heightAt } from './terrain.js';
+import { groundAt } from './terrain.js';
 import { T, tileUV, buildFacadeAtlas, buildRoofTextures } from './facades.js';
 import { makeTree, buildInstanced, impostorMat, VARIANT } from './impostors.js';
 
@@ -102,7 +102,7 @@ function house(A, x, z, face, styleName, state, far) {
   const pitch = THREE.MathUtils.degToRad(R(...st.pitch)), oh = 0.45;
   const up = new V3(0, 1, 0), f = face.clone().normalize(), r = new V3().crossVectors(up, f).normalize();
   // floor level: highest ground under the footprint, so nothing floats or sinks badly
-  let y0 = -1e9; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) y0 = Math.max(y0, heightAt(x + r.x * a * W / 2 + f.x * b * D / 2, z + r.z * a * W / 2 + f.z * b * D / 2));
+  let y0 = -1e9; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) y0 = Math.max(y0, groundAt(x + r.x * a * W / 2 + f.x * b * D / 2, z + r.z * a * W / 2 + f.z * b * D / 2));
   y0 += 0.25;
   const o = new V3(x, y0, z);
   const P = (a, b, h) => o.clone().addScaledVector(r, a).addScaledVector(f, b).addScaledVector(up, h);
@@ -168,7 +168,7 @@ function house(A, x, z, face, styleName, state, far) {
   // dark interior seen through holes, missing roof sheets and broken windows
   if (burned || state === 'damaged' || state === 'boarded') A.solids.quad(P(-W / 2 + 0.05, D / 2 - 0.05, H - 0.05), P(W / 2 - 0.05, D / 2 - 0.05, H - 0.05), P(W / 2 - 0.05, -D / 2 + 0.05, H - 0.05), P(-W / 2 + 0.05, -D / 2 + 0.05, H - 0.05), [0, 0, 1, 1], [0.02, 0.02, 0.02]);
   if (burned) {
-    A.solids.quad(P(-W / 2 - 3, D / 2 + 3, 0.02 - y0 + heightAt(x, z)), P(W / 2 + 3, D / 2 + 3, 0.02 - y0 + heightAt(x, z)), P(W / 2 + 3, -D / 2 - 3, 0.02 - y0 + heightAt(x, z)), P(-W / 2 - 3, -D / 2 - 3, 0.02 - y0 + heightAt(x, z)), [0, 0, 1, 1], [0.035, 0.032, 0.03]);
+    A.solids.quad(P(-W / 2 - 3, D / 2 + 3, 0.02 - y0 + groundAt(x, z)), P(W / 2 + 3, D / 2 + 3, 0.02 - y0 + groundAt(x, z)), P(W / 2 + 3, -D / 2 - 3, 0.02 - y0 + groundAt(x, z)), P(-W / 2 - 3, -D / 2 - 3, 0.02 - y0 + groundAt(x, z)), [0, 0, 1, 1], [0.035, 0.032, 0.03]);
     for (let k = 0; k < 5; k++) A.solids.box(P(R(-W / 2, W / 2), R(-D / 2, D / 2), 0.45), r, f, R(0.5, 1.5), R(0.15, 0.5), R(0.4, 1.2), [0.06, 0.05, 0.045]);
     if (rng() < 0.45) { // a roof slab that slid down into the shell
       const rc = [0.16, 0.1, 0.07], s0 = R(-W / 2, 0), s1 = s0 + R(W * 0.3, W * 0.55);
@@ -253,7 +253,7 @@ function asphaltTexture() {
 function ribbon(A, u0, v0, u1, v1, halfW, col, lift = 0.12, step = 18, uvScale = 8) {
   const len = Math.hypot(u1 - u0, v1 - v0), n = Math.max(1, Math.ceil(len / step));
   const du = (u1 - u0) / len, dv = (v1 - v0) / len, pu = -dv, pv = du;
-  const at = (t, s) => { const u = mix(u0, u1, t) + pu * s, v = mix(v0, v1, t) + pv * s; const [x, z] = toWorld(u, v); return new V3(x, heightAt(x, z) + lift, z); };
+  const at = (t, s) => { const u = mix(u0, u1, t) + pu * s, v = mix(v0, v1, t) + pv * s; const [x, z] = toWorld(u, v); return new V3(x, groundAt(x, z) + lift, z); };
   for (let k = 0; k < n; k++) {
     const t0 = k / n, t1 = (k + 1) / n;
     const a = at(t0, -halfW), b = at(t0, halfW), c = at(t1, halfW), d = at(t1, -halfW);
@@ -337,17 +337,17 @@ export function buildSuburbs() {
         // front fence on near lots
         if (!farBand && rng() < 0.6) {
           const fv = v + side * 8.2, a = toWorld(uc - front / 2 + 0.3, fv), b = toWorld(uc + front / 2 - 0.3, fv);
-          const mid = new V3((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); mid.y = heightAt(mid.x, mid.z) + 0.5;
+          const mid = new V3((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); mid.y = groundAt(mid.x, mid.z) + 0.5;
           const fc = rng() < 0.35 ? [0.5, 0.49, 0.46] : rng() < 0.5 ? [0.3, 0.26, 0.21] : [0.36, 0.38, 0.38];
           const pieces = 1 + ((rng() * 3) | 0);
           for (let k = 0; k < pieces; k++) { if (rng() < 0.3) continue; const t0 = k / pieces, t1 = (k + 1) / pieces - 0.05;
-            const pa = new V3(mix(a[0], b[0], t0), 0, mix(a[1], b[1], t0)), pb = new V3(mix(a[0], b[0], t1), 0, mix(a[1], b[1], t1)); const pm = pa.clone().lerp(pb, 0.5); pm.y = heightAt(pm.x, pm.z) + 0.45;
+            const pa = new V3(mix(a[0], b[0], t0), 0, mix(a[1], b[1], t0)), pb = new V3(mix(a[0], b[0], t1), 0, mix(a[1], b[1], t1)); const pm = pa.clone().lerp(pb, 0.5); pm.y = groundAt(pm.x, pm.z) + 0.45;
             A.solids.box(pm, U, Vv, pa.distanceTo(pb) / 2, R(0.3, 0.5), 0.05, fade(fc, R(0, 0.3))); }
         }
         // abandoned car in the drive or on the street
         if (!farBand && rng() < 0.16) {
           const cu = uc + R(-4, 4), cv = v + side * (rng() < 0.5 ? R(2.5, 3.5) : 6.6 + 1.5 + R(1, 4));
-          const [cx, cz] = toWorld(cu, cv); const cy = heightAt(cx, cz);
+          const [cx, cz] = toWorld(cu, cv); const cy = groundAt(cx, cz);
           const burnt = rng() < 0.3, col = burnt ? [0.12, 0.08, 0.06] : fade(hexRGB(pick(['#7a1e1a', '#1e3a5a', '#cfcfcf', '#2a2a2a', '#5a5a3a', '#8a6a2a'])), R(0.2, 0.6));
           const ang = R(-0.3, 0.3), cr = U.clone().applyAxisAngle(new V3(0, 1, 0), ang), cf = Vv.clone().applyAxisAngle(new V3(0, 1, 0), ang);
           A.solids.box(new V3(cx, cy + 0.55, cz), cr, cf, 2.2, 0.38, 0.88, col);
@@ -367,7 +367,7 @@ export function buildSuburbs() {
     // power poles and sagging wires along the north verge
     let prev = null;
     for (let pu = -hw; pu < hw; pu += 42) {
-      const [px, pz] = toWorld(pu, v + 7.9); const py = heightAt(px, pz);
+      const [px, pz] = toWorld(pu, v + 7.9); const py = groundAt(px, pz);
       const lean = rng() < 0.1 ? R(-0.25, 0.25) : R(-0.03, 0.03);
       const A = chunkFor(px, pz);
       const top = new V3(px + Math.sin(lean) * 9, py + 9 * Math.cos(lean), pz);

@@ -272,6 +272,38 @@ function buildPolar({ a0, a1, cols, r0, r1, rows, chunks, bands = 4, mat, drop =
   return meshes;
 }
 
+// ---- height of the ground as DRAWN ------------------------------------
+// The far terrain is a coarse polar mesh (cells 40-200 m across at 3-9 km), so on humps
+// and ridges the drawn surface sits well below heightAt(). Anything standing on the
+// far terrain (trees, houses, poles) must use groundAt() or it floats.
+let GRIDS = null;
+function gridHeight(g, x, z) {
+  const W = g.W, Hh = g.Hh, cols = W - 1, rows = Hh - 1;
+  const r = Math.hypot(x, z); if (r < g.r0 || r >= g.r1) return null;
+  let a = Math.atan2(x, -z);
+  if (g.a1 - g.a0 > 6.2) { if (a < g.a0) a += Math.PI * 2; } else if (a < g.a0 || a > g.a1) return null;
+  const fi = (a - g.a0) / (g.a1 - g.a0) * cols, fj = Math.log(r / g.r0) / Math.log(g.r1 / g.r0) * rows;
+  const i = Math.min(cols - 1, Math.floor(fi)), j = Math.min(rows - 1, Math.floor(fj)), u = fi - i, v = fj - j;
+  const Y = (ii, jj) => g.pos[(jj * W + ii) * 3 + 1];
+  // same split as the index buffer: (q, q+1, q+W) and (q+1, q+W+1, q+W)
+  if (u + v <= 1) return Y(i, j) + (Y(i + 1, j) - Y(i, j)) * u + (Y(i, j + 1) - Y(i, j)) * v;
+  return Y(i + 1, j + 1) + (Y(i, j + 1) - Y(i + 1, j + 1)) * (1 - u) + (Y(i + 1, j) - Y(i + 1, j + 1)) * (1 - v);
+}
+// inner edge of the fine mountain grid is a lowered skirt: trust it only a few cells in
+function fineInside(g, x, z) { const a = Math.atan2(x, -z), r = Math.hypot(x, z); return r > g.r0 * 1.06 && a > g.a0 + 0.006 && a < g.a1 - 0.006; }
+export function groundAt(x, z) {
+  if (!GRIDS || x * x + z * z < 160 * 160) return heightAt(x, z);
+  const b = gridHeight(GRIDS.base, x, z);
+  const f = fineInside(GRIDS.fine, x, z) ? gridHeight(GRIDS.fine, x, z) : null;
+  if (b === null && f === null) return heightAt(x, z);
+  return Math.max(b ?? -1e9, f ?? -1e9);
+}
+// lowest drawn ground across a cut-out of half-width w facing the station
+export function groundUnder(x, z, w) {
+  const r = Math.hypot(x, z) || 1, tx = -z / r * w, tz = x / r * w;
+  return Math.min(groundAt(x, z), groundAt(x + tx, z + tz), groundAt(x - tx, z - tz));
+}
+
 export const MTN = { a0: THREE.MathUtils.degToRad(-82), a1: THREE.MathUtils.degToRad(82), r0: 3300 };
 export let terrainMeshes = [];
 export function buildTerrain() {
@@ -287,6 +319,7 @@ export function buildTerrain() {
   terrainMeshes = [...base, ...fine];
   terrainMeshes.fineGrid = fine.grid;
   terrainMeshes.forEach(m => { m.receiveShadow = false; m.castShadow = false; farScene.add(m); });
+  GRIDS = { base: base.grid, fine: fine.grid };
 
   return terrainMeshes;
 }

@@ -4,7 +4,7 @@ import { renderer, world, GeoBuf, bufToGeo, cylBetween, R, rng, clamp, smooth, m
 import { MAT, leafAtlas } from '../textures.js';
 import { LEAF, BARK, STRAPS, broadleafTree, cabbageTree, addLeafCard, addStrap } from '../vegetation.js';
 import { farScene } from '../atmosphere.js';
-import { heightAt, forestDensity, LAKE } from './terrain.js';
+import { groundAt, groundUnder, forestDensity, LAKE } from './terrain.js';
 
 /* ======================================================================
    Impostor trees
@@ -39,7 +39,7 @@ function capture(fn) {
 
 // tall emergent podocarp (rimu / kahikatea-ish): straight trunk, narrow layered crown
 function podocarp(height, seed) {
-  const tint = new THREE.Color().setHSL(0.27 + 0.03 * rng(), 0.35, 0.28 + 0.08 * rng());
+  const tint = new THREE.Color().setHSL(0.27 + 0.03 * rng(), 0.33, 0.36 + 0.08 * rng());
   const top = new V3(R(-0.3, 0.3), height, R(-0.3, 0.3));
   BARK.push(cylBetween(new V3(0, -0.2, 0), top, height * 0.025, height * 0.01, 8));
   const tiers = 9 + (seed % 3);
@@ -56,6 +56,34 @@ function podocarp(height, seed) {
   }
 }
 // ponga / tree fern: fibrous trunk, arching crown of fronds, a skirt of dead fronds
+// Native bush tree for the distant forest: a stout trunk and a dense crown built from
+// several leafy lobes, so at a distance it reads as a solid canopy, not a tuft on a stick.
+// shape: 'dome' (tawa, puriri), 'oval' (kanuka), 'spread' (wide, leaning)
+function bushTree(height, shape) {
+  const S = { dome: [0.60, 0.36, 0.34, 0.06], oval: [0.62, 0.22, 0.38, 0.04], spread: [0.58, 0.50, 0.28, 0.12] }[shape];
+  const [cy, rx, ry, lean] = S;
+  const tint = new THREE.Color().setHSL(R(0.22, 0.29), R(0.38, 0.5), R(0.34, 0.42));
+  const top = new V3(R(-lean, lean) * height, cy * height, R(-lean, lean) * height);
+  BARK.push(cylBetween(new V3(0, -0.3, 0), top.clone().multiplyScalar(0.75), height * 0.034, height * 0.022, 9));
+  const base = top.clone().multiplyScalar(0.55);
+  const lobes = shape === 'oval' ? 7 : 9;
+  const sz = height / 11;
+  for (let l = 0; l < lobes; l++) {
+    // lobe centres spread over the crown envelope, upper half favoured
+    const az = l / lobes * 6.28 + R(-0.3, 0.3), el = R(-0.25, 0.85);
+    const c = top.clone().add(new V3(Math.cos(az) * Math.cos(el) * rx * height * 0.62, Math.sin(el) * ry * height * 0.62, Math.sin(az) * Math.cos(el) * rx * height * 0.62));
+    BARK.push(cylBetween(base, c, height * 0.014, height * 0.007, 5));
+    const lr = (shape === 'oval' ? 0.16 : 0.2) * height * R(0.85, 1.15);
+    for (let k = 0; k < 46; k++) {
+      // points on the lobe's outer shell, flattened underneath
+      const u = R(0, 6.28), v = Math.acos(R(-0.55, 1)), d = R(0.7, 1.05) * lr;
+      const p = c.clone().add(new V3(Math.sin(v) * Math.cos(u) * d, Math.cos(v) * d * 0.85, Math.sin(v) * Math.sin(u) * d));
+      addLeafCard(c, p, R(1.3, 2.1) * sz, 0, tint, 0.5);
+    }
+  }
+  // a cap on top so the crown has no hole in the middle
+  for (let k = 0; k < 40; k++) { const p = top.clone().add(new V3(R(-1, 1) * rx * height * 0.5, R(0.1, 1) * ry * height * 0.7, R(-1, 1) * rx * height * 0.5)); addLeafCard(top, p, R(1.4, 2.2) * sz, 0, tint, 0.5); }
+}
 function treeFern(height) {
   const top = new V3(R(-0.2, 0.2), height, R(-0.2, 0.2));
   BARK.push(cylBetween(new V3(0, -0.1, 0), top, 0.16, 0.13, 7));
@@ -77,7 +105,7 @@ function bakeAtlas() {
   const strapMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const barkMat = MAT.bark;
   const makers = [
-    () => broadleafTree(0, 0, 11), () => broadleafTree(0, 0, 13, { lean: 0.12 }), () => broadleafTree(0, 0, 9),
+    () => bushTree(11, 'dome'), () => bushTree(13, 'oval'), () => bushTree(9, 'spread'),
     () => cabbageTree(0, 0, 6.5), () => podocarp(24, 1), () => podocarp(19, 2), () => treeFern(5.2),
     () => broadleafTree(0, 0, 12, { lean: 0.15 }),
   ];
@@ -116,8 +144,16 @@ function bakeAtlas() {
 export function impostorMaterial() {
   const m = new THREE.MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTile;')
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.x=(vMapUv.x*0.96+0.02+aTile)/${TILES}.0;`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTile;\nattribute float aFlip;')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.x=aFlip>0.0?vMapUv.x:1.0-vMapUv.x;vMapUv.x=(vMapUv.x*0.96+0.02+aTile)/${TILES}.0;`);
+    // keep thin trunks and twigs solid at a distance: mipmapping averages them with the
+    // transparent background, so boost alpha by the mip level before the alpha test
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `{
+        vec2 ts = vec2(textureSize(map, 0)), dx = dFdx(vMapUv * ts), dy = dFdy(vMapUv * ts);
+        float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
+        diffuseColor.a *= 1.0 + lod * 0.3;
+      }
+      #include <alphatest_fragment>`);
   };
   m.customProgramCacheKey = () => 'impostor';
   return m;
@@ -128,18 +164,21 @@ const quad = (() => { const g = new THREE.PlaneGeometry(1, 2); g.translate(0, 1,
 export function buildInstanced(list, mat, parent) {
   if (!list.length) return null;
   const g = new THREE.InstancedBufferGeometry().copy(quad);
-  const tiles = new Float32Array(list.length);
+  const tiles = new Float32Array(list.length), flips = new Float32Array(list.length);
   const im = new THREE.InstancedMesh(g, mat, list.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), p = new V3(), c = new THREE.Color(), up = new V3(0, 1, 0);
   list.forEach((t, i) => {
     const fr = frames[t.v], k = (t.h / fr.treeH) * fr.H / 2;
     q.setFromAxisAngle(up, Math.atan2(-t.x, -t.z) + R(-0.25, 0.25));
-    s.set(k * (rng() < 0.5 ? -1 : 1), k, k); p.set(t.x, t.y, t.z);
+    // mirror through the texture, not a negative scale: a negative scale flips the face,
+    // and a double-sided material then lights it from below (half the trees went black)
+    s.set(k, k, k); p.set(t.x, t.y, t.z); flips[i] = rng() < 0.5 ? -1 : 1;
     m4.compose(p, q, s); im.setMatrixAt(i, m4);
     c.setRGB(t.tint[0], t.tint[1], t.tint[2]); im.setColorAt(i, c);
     tiles[i] = t.v;
   });
   g.setAttribute('aTile', new THREE.InstancedBufferAttribute(tiles, 1));
+  g.setAttribute('aFlip', new THREE.InstancedBufferAttribute(flips, 1));
   im.computeBoundingSphere(); im.boundingSphere.radius += 40;
   im.castShadow = false; im.receiveShadow = false;
   parent.add(im);
@@ -158,8 +197,9 @@ function chooseVariant(x, z, h) {
 }
 const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15]];
 export function makeTree(x, z, v, scale = 1) {
-  const y = heightAt(x, z) - 0.4;
   const hr = HEIGHTS[v], h = R(hr[0], hr[1]) * scale;
+  // stand on the ground as drawn, sunk to the lowest point under the cut-out's width
+  const y = groundUnder(x, z, h * 0.3) - 0.4 - h * 0.03;
   const k = R(0.95, 1.35), warm = R(-0.06, 0.08);
   const tint = v === 7 ? [k * 0.9, k * 0.88, k * 0.85] : [k * (1 + warm), k, k * (1 - warm * 1.5)];
   return { x, y, z, h, v, tint };
@@ -203,7 +243,7 @@ export function buildImpostors(fineGrid) {
         if (a >= maxA) { if (a2 < a && y < 1150 && y > 60 && forestDensity(x, z) > 0.4 && r < 16000) {
           const lat = r * 0.0038;
           for (let k = 0; k < 3; k++) { const jx = x + R(-lat, lat) * Math.cos(Math.atan2(x, -z)), jz = z + R(-lat, lat) * Math.sin(Math.atan2(x, -z));
-            const t = makeTree(jx, jz, rng() < 0.55 ? pick(VARIANT.podo) : pick(VARIANT.broad), 1.15); t.y = y - 1.5; far.push(t); crest++; } }
+            const t = makeTree(jx, jz, rng() < 0.55 ? pick(VARIANT.podo) : pick(VARIANT.broad), 1.15); far.push(t); crest++; } }
           maxA = a; }
       }
     }
@@ -218,3 +258,13 @@ export function buildImpostors(fineGrid) {
   impostorStats = { near: near.length, far: far.length, crest, meshes: buckets.size + 1 };
   console.log('impostors', JSON.stringify(impostorStats));
 }
+
+// test helper: the tree atlas as a PNG data URL (alpha shown over grey)
+if (typeof window !== 'undefined') window.__atlas = () => {
+  const W = TILE_W * TILES, H = TILE_H, px = new Uint8Array(W * H * 4);
+  renderer.readRenderTargetPixels(atlas, 0, 0, W, H, px);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const im = x.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const s = ((H - 1 - y) * W + i) * 4, d = (y * W + i) * 4, a = px[s + 3] / 255;
+    for (let k = 0; k < 3; k++) im.data[d + k] = Math.min(255, px[s + k] * a * 2.2 + 128 * (1 - a)); im.data[d + 3] = 255; }
+  x.putImageData(im, 0, 0); return c.toDataURL('image/png');
+};

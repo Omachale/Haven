@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, smooth, mix, V3, mkCanvas, world } from '../core.js';
 import { farScene } from '../atmosphere.js';
-import { heightAt } from './terrain.js';
+import { groundAt } from './terrain.js';
 import { extraHouses, extraBuilders, fade, hexRGB } from './suburbs.js';
 import { VARIANT, makeTree } from './impostors.js';
 
@@ -40,37 +40,37 @@ export function planNearRing() {
 
   extraBuilders.push((chunkFor, house, Rr, trees) => {
     const up = new V3(0, 1, 0);
-    const shed = (A, x, z, f, w, d, h, col, roofCol) => { const y = heightAt(x, z), o = new V3(x, y + h / 2, z); A.solids.box(o, null, f, w / 2, h / 2, d / 2, col);
+    const shed = (A, x, z, f, w, d, h, col, roofCol) => { const y = groundAt(x, z), o = new V3(x, y + h / 2, z); A.solids.box(o, null, f, w / 2, h / 2, d / 2, col);
       const r = new V3().crossVectors(up, f).normalize(); const P = (a, b, hh) => new V3(x, y, z).addScaledVector(r, a).addScaledVector(f, b).add(new V3(0, hh, 0));
       A.iron.quad(P(-w / 2 - 0.3, d / 2 + 0.3, h), P(w / 2 + 0.3, d / 2 + 0.3, h), P(w / 2 + 0.3, 0, h + 1.6), P(-w / 2 - 0.3, 0, h + 1.6), [0, 0, w / 2.2, 2], roofCol);
       A.iron.quad(P(w / 2 + 0.3, -d / 2 - 0.3, h), P(-w / 2 - 0.3, -d / 2 - 0.3, h), P(-w / 2 - 0.3, 0, h + 1.6), P(w / 2 + 0.3, 0, h + 1.6), [0, 0, w / 2.2, 2], roofCol); };
     // farm sheds and a hay barn with a half-collapsed end
     { const A = chunkFor(200, 180); shed(A, 205, 185, new V3(0, 0, -1), 14, 9, 4, [0.42, 0.36, 0.3], [0.45, 0.25, 0.15]); shed(A, 225, 160, new V3(-1, 0, 0), 9, 7, 3, [0.38, 0.38, 0.36], [0.5, 0.5, 0.48]);
-      const tank = new V3(160, heightAt(160, 170), 170); A.solids.box(tank.clone().add(new V3(0, 1.5, 0)), null, new V3(0, 0, 1), 1.6, 1.5, 1.6, [0.4, 0.42, 0.4]); }
+      const tank = new V3(160, groundAt(160, 170), 170); A.solids.box(tank.clone().add(new V3(0, 1.5, 0)), null, new V3(0, 0, 1), 1.6, 1.5, 1.6, [0.4, 0.42, 0.4]); }
     { const A = chunkFor(-240, 230); shed(A, -230, 240, new V3(1, 0, 0), 18, 11, 5, [0.36, 0.3, 0.24], [0.4, 0.22, 0.14]); }
     // ruined car yard on the highway north side, east of the station
     { const A = chunkFor(260, -20);
-      const lot = (x, z) => new V3(x, heightAt(x, z) + 0.06, z);
+      const lot = (x, z) => new V3(x, groundAt(x, z) + 0.06, z);
       A.solids.quad(lot(200, 5), lot(320, 5), lot(320, -45), lot(200, -45), [0, 0, 1, 1], [0.3, 0.29, 0.27]);
       house(A, 300, -36, new V3(0, 0, 1), 'two70s', 'damaged', false);
-      for (let i = 0; i < 26; i++) { if (rng() < 0.2) continue; const x = 206 + (i % 9) * 10 + R(-1, 1), z = -4 - Math.floor(i / 9) * 13 + R(-1, 1); const y = heightAt(x, z);
+      for (let i = 0; i < 26; i++) { if (rng() < 0.2) continue; const x = 206 + (i % 9) * 10 + R(-1, 1), z = -4 - Math.floor(i / 9) * 13 + R(-1, 1); const y = groundAt(x, z);
         const burnt = rng() < 0.35, col = burnt ? [0.1, 0.07, 0.05] : fade(hexRGB(['#7a1e1a', '#1e3a5a', '#cfcfcf', '#2a2a2a', '#5a5a3a', '#8a6a2a', '#e0e0d8'][(rng() * 7) | 0]), R(0.2, 0.6));
         const f = new V3(Math.sin(R(-0.2, 0.2)), 0, Math.cos(R(-0.2, 0.2)));
         A.solids.box(new V3(x, y + 0.55, z), null, f, 0.9, 0.38, 2.2, col); A.solids.box(new V3(x, y + 1.15, z), null, f, 0.82, 0.27, 1.2, burnt ? col : [0.08, 0.09, 0.1]); }
-      for (const px of [200, 320]) A.solids.box(new V3(px, heightAt(px, 6) + 4, 6), null, new V3(0, 0, 1), 0.15, 4, 0.15, [0.5, 0.5, 0.5]);
+      for (const px of [200, 320]) A.solids.box(new V3(px, groundAt(px, 6) + 4, 6), null, new V3(0, 0, 1), 0.15, 4, 0.15, [0.5, 0.5, 0.5]);
       trees.push(makeTree(250, -50, VARIANT.dead[0], 0.9), makeTree(312, 2, VARIANT.broad[0], 0.5)); }
     // burned-out truck across the westbound lane
-    { const A = chunkFor(-380, 18), y = heightAt(-380, 18); const f = new V3(0.95, 0, 0.3).normalize();
+    { const A = chunkFor(-380, 18), y = groundAt(-380, 18); const f = new V3(0.95, 0, 0.3).normalize();
       A.solids.box(new V3(-380, y + 1.6, 18), null, f, 1.25, 1.6, 5.5, [0.09, 0.06, 0.05]); A.solids.box(new V3(-380, y + 1.4, 18).addScaledVector(f, 4.2), null, f, 1.2, 1.4, 1.3, [0.12, 0.08, 0.06]); }
     // highway power poles (north verge) beyond the station grounds, and their wires
-    for (const sgn of [-1, 1]) for (let x = 180; x < 3000; x += 48) { const X = sgn * x, Z = 5.5, y = heightAt(X, Z); const A = chunkFor(X, Z);
+    for (const sgn of [-1, 1]) for (let x = 180; x < 3000; x += 48) { const X = sgn * x, Z = 5.5, y = groundAt(X, Z); const A = chunkFor(X, Z);
       const lean = rng() < 0.12 ? R(-0.2, 0.2) : 0; A.solids.box(new V3(X + lean * 4, y + 4.8, Z), null, new V3(0, 0, 1), 0.13, 4.8, 0.13, [0.42, 0.4, 0.37]); A.solids.box(new V3(X + lean * 9, y + 9.2, Z), null, new V3(1, 0, 0), 1.0, 0.07, 0.07, [0.3, 0.28, 0.25]); }
     // paddock fences (post-and-wire) and scrub
     for (let k = 0; k < 14; k++) {
       const a0 = R(0, Math.PI * 2), r0 = R(180, 600), len = R(80, 260), dir = a0 + Math.PI / 2 + R(-0.4, 0.4);
       const x0 = Math.sin(a0) * r0, z0 = -Math.cos(a0) * r0; if (Math.abs(z0 - ROAD_Z) < 20) continue;
       for (let s = 0; s < len; s += 3.2) { const x = x0 + Math.cos(dir) * s, z = z0 + Math.sin(dir) * s; if (Math.hypot(x, z) < 175 || rng() < 0.1) continue; const A = chunkFor(x, z);
-        A.solids.box(new V3(x, heightAt(x, z) + 0.55, z), null, new V3(R(-0.1, 0.1), 0, 1).normalize(), 0.05, 0.6, 0.05, [0.32, 0.29, 0.25]); }
+        A.solids.box(new V3(x, groundAt(x, z) + 0.55, z), null, new V3(R(-0.1, 0.1), 0, 1).normalize(), 0.05, 0.6, 0.05, [0.32, 0.29, 0.25]); }
     }
     for (let k = 0; k < 220; k++) { const a = R(0, Math.PI * 2), r = R(170, 700), x = Math.sin(a) * r, z = -Math.cos(a) * r; if (Math.abs(z - ROAD_Z) < 12) continue;
       trees.push(makeTree(x, z, rng() < 0.35 ? VARIANT.fern[0] : rng() < 0.3 ? VARIANT.cabbage[0] : VARIANT.broad[(rng() * 3) | 0], R(0.18, 0.45))); }
@@ -93,7 +93,7 @@ export function buildNearRing() {
     let x = 150, base = pos.length / 3;
     const rows = [];
     while (x < 7000) { rows.push(x); x += x < 600 ? 20 : x < 2000 ? 50 : 120; }
-    rows.forEach((xx, i) => { const X = sgn * xx, y = heightAt(X, ROAD_Z) + 0.08; pos.push(X, y, ROAD_Z - 4.3, X, y, ROAD_Z + 4.3); uvs.push(xx / 8.6, 0, xx / 8.6, 1);
+    rows.forEach((xx, i) => { const X = sgn * xx, y = groundAt(X, ROAD_Z) + 0.08; pos.push(X, y, ROAD_Z - 4.3, X, y, ROAD_Z + 4.3); uvs.push(xx / 8.6, 0, xx / 8.6, 1);
       if (i > 0) { const a = base + (i - 1) * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); } });
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals();
@@ -109,7 +109,7 @@ export function buildNearRing() {
   cg.fillStyle = 'rgba(40,30,20,0.35)'; cg.fillRect(0, 0, 512, 256);
   cg.save(); cg.translate(260, 140); cg.rotate(-0.08); cg.fillStyle = 'rgba(150,20,15,0.85)'; cg.font = '700 60px "Comic Sans MS",Arial'; cg.fillText('LIES', -60, 20); cg.restore();
   const bt = new THREE.CanvasTexture(c); bt.colorSpace = THREE.SRGBColorSpace;
-  const bx = 185, bz = 34, by = heightAt(bx, bz);
+  const bx = 185, bz = 34, by = groundAt(bx, bz);
   const board = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshLambertMaterial({ map: bt, side: THREE.DoubleSide }));
   board.position.set(bx, by + 7, bz); board.lookAt(0, by + 7, 0); board.rotateZ(0.04); farScene.add(board);
   const postM = new THREE.MeshLambertMaterial({ color: 0x3a3a38 });
