@@ -18,6 +18,13 @@ export function buildPost(){
   // far layer first (sky, terrain, mountains, distant forest), then the station on top with a fresh depth buffer
   farPass=new RenderPass(farScene,farCam);composer.addPass(farPass);
   renderPass=new RenderPass(scene,camera);renderPass.clear=false;renderPass.clearDepth=true;composer.addPass(renderPass);
+  // safety net: a single NaN/inf pixel (from any shader) is spread by the bloom blur into
+  // big flickering black blocks; replace such pixels with black before the bloom sees them
+  const clean=new ShaderPass({uniforms:{tDiffuse:{value:null}},
+    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);'+
+      'if(any(isnan(c))||any(isinf(c)))c=vec4(0.0,0.0,0.0,1.0);gl_FragColor=clamp(c,vec4(0.0),vec4(5000.0));}'});
+  composer.addPass(clean);
   bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),params.bloomStrength,params.bloomRadius,params.bloomThreshold);composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
   finalPass=new ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{value:0},uGrain:{value:params.grain},uVig:{value:params.vignette},uRes:{value:new THREE.Vector2(innerWidth,innerHeight)}},

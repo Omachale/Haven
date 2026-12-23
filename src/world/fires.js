@@ -64,7 +64,7 @@ const VS = `
     vec3 p = position;
     #ifdef SMOKE
       // the column leans downwind as it rises
-      p.xz += uWindDir.xz * pow(uv.y, 1.6) * (14.0 + 18.0 * uWind) / max(aSize, 0.2);
+      p.xz += uWindDir.xz * pow(clamp(uv.y, 0.0, 1.0), 1.6) * (14.0 + 18.0 * uWind) / max(aSize, 0.2);
     #endif
     // face the station (the only viewpoint)
     vec3 fwd = normalize(vec3(-aCentre.x, 0.0, -aCentre.z)), right = normalize(cross(vec3(0, 1, 0), fwd));
@@ -83,11 +83,11 @@ function flameMat() {
       #include <fog_pars_fragment>
       ${NOISE}
       void main(){
-        vec2 q = vUv; float x = (q.x - 0.5) * 2.0;
+        vec2 q = clamp(vUv, 0.0, 1.0); /* with MSAA, edge pixels can see uv slightly outside 0..1, and pow() of a negative is NaN */ float x = (q.x - 0.5) * 2.0;
         // tongues: noise rising fast, cut by a narrowing envelope, broken up again at a finer scale
         float n = fbm(vec2(q.x * 4.0 + vSeed, q.y * 3.0 - uTime * 2.6 - vSeed));
         float n2 = vn(vec2(q.x * 11.0 - vSeed, q.y * 8.0 - uTime * 4.0));
-        float env = (1.0 - pow(abs(x), 1.6)) * (1.0 - q.y);
+        float env = max(0.0, 1.0 - pow(abs(x), 1.6)) * (1.0 - q.y);
         float f = smoothstep(0.32, 0.62, env + (n - 0.55) * 0.95 - q.y * 0.25) * (0.55 + 0.45 * n2);
         f *= smoothstep(0.0, 0.08, q.y);
         float flick = 0.7 + 0.3 * vn(vec2(uTime * 7.0, vSeed));
@@ -125,7 +125,7 @@ function smokeMat() {
       #include <fog_pars_fragment>
       ${NOISE}
       void main(){
-        vec2 q = vUv; float x = (q.x - 0.5) * 2.0;
+        vec2 q = clamp(vUv, 0.0, 1.0); /* with MSAA, edge pixels can see uv slightly outside 0..1, and pow() of a negative is NaN */ float x = (q.x - 0.5) * 2.0;
         float width = mix(0.22, 0.95, pow(q.y, 0.7));          // narrow at the base, spreading as it rises
         float n = fbm(vec2(q.x * 4.0 + vSeed, q.y * 3.0 - uTime * 0.18 - vSeed));
         float n2 = fbm(vec2(q.x * 9.0 - vSeed, q.y * 7.0 - uTime * 0.35));
