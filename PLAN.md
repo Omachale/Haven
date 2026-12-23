@@ -59,11 +59,38 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
   snow) from height, slope and a baked 512² region map (R forest, G lake,
   B urban). On slopes, the bush canopy uses a cylindrical projection around the
   station, so crowns stay round on screen. Gullies are darkened by baked cavity.
-- **Impostor trees.** `impostors.js` bakes 8 variants (3 broadleaf, cabbage tree,
-  2 podocarp, tree fern, dead tree) from the real 3D generators into a
-  2048×512 atlas. Cut-outs face the station and are bucketed by sector and
-  distance band for culling. An extra fringe of trees runs along visible
-  ridge crests.
+- **Impostor trees.** `impostors.js` bakes 10 variants into a 2560×512 atlas: 3 dense
+  bush broadleaf (dome, oval kanuka-like, spreading), cabbage tree, 2 podocarp,
+  tree fern, dead tree, and 2 open "street" trees (the station's own broadleaf
+  generator). Street trees are used in the suburbs, town and farmland within 1.5 km,
+  where you need to see past them; the bush domes are for real forest. Cut-outs face
+  the station and are bucketed by sector and distance band for culling. An extra
+  fringe of trees runs along visible ridge crests. Notes:
+  - Trees (and houses, roads, poles) stand on `groundAt()`, the height of the terrain
+    *as drawn* (interpolated from the coarse mesh), not `heightAt()`, or they float on
+    humps and ridges. Use `groundAt()` for anything placed on the far terrain.
+  - Mirroring is done in the texture (`aFlip`), never with a negative scale: a
+    negative scale flips the face and the double-sided material then lights it from
+    below (that's what made half the trees black).
+  - The impostor shader boosts alpha by mip level so thin trunks don't vanish at range.
+- **Fires** (`fires.js`). Two or three burning houses in the suburbs, the town's burned
+  block, and a small campfire across the lake. Flame cards (additive noise), a glow
+  (night only) and a smoke column leaning with the wind, all facing the station.
+  Additive materials fade to black in fog (`FOG_ADD`), not to the fog colour.
+- **Creatures** (`creatures.js`). Three silhouette kinds (strider, crawler, hunched),
+  each an 8-frame walk cycle drawn procedurally on a canvas atlas, rendered as
+  near-black cut-outs with seething edges. They only come out in darkness (night,
+  late dusk, early dawn or heavy rain) and walk routes chosen to hide them: behind
+  the station-facing row of suburb houses, in front of a lit window, between the
+  station and a fire, along the main street behind the north row of shops, on the
+  hotel roof behind the neon sign, and just behind crests (only the shoulders clear
+  the skyline). Up to 3 at once, a new one every 10–45 s; they pause, and sometimes
+  their eyes catch the light. Test hooks: `__creatures.routes()`, `.pin(...)`,
+  `.sim(seconds)`.
+- **Performance.** All shaders are compiled at load (`warmUp()` in `main.js`), so
+  turning the camera or starting rain never stalls. The terrain shader samples its
+  canopy and rock textures only where those biomes are present (explicit gradients via
+  `textureGrad`, so branching is safe).
 - **Views.** Free orbit, isometric (`I`), roof lookout (`V` to cycle, mouse-look,
   WASD walks the roof), binoculars (`B`, wheel to zoom). `T` cycles time presets.
 
@@ -102,9 +129,14 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
    Still to do: wires on the highway poles, a culvert/bridge, letterboxes,
    livestock bones or a dead horse, more variety in the 40–160 m band (it's in the
    near scene and is currently just ground and grass).
-7. **Life and horror** — shadowy figures between buildings and in windows,
-   distant fires and smoke at night, a single lit window, birds, lightning.
-8. **Polish** — performance, weather × time-of-day interplay, sound hooks.
+7. **Life and horror** — first part done (`fires.js`, `creatures.js`): distant fires
+   and smoke, and shadowy creatures on hidden routes at night (see above). Still to
+   do: figures *inside* lit windows, more lit windows (only one suburb house glows),
+   birds by day, lightning in heavy rain, distant sounds (hooks), the odd creature
+   that stops and *watches* the station from a gap for a long time.
+8. **Polish** — performance, weather × time-of-day interplay, sound hooks. Started:
+   shader warm-up, cheaper terrain shader, lighter grass (two segments per blade).
+   Luke's laptop: usually 50s fps, low 40s when turning fast (before these fixes).
 
 ## Working method (each session)
 
@@ -119,7 +151,8 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
 
 - Suburbs/town were judged mostly by day at binocular zoom; at night they're
   (intentionally) near-black apart from the lit windows and the HOTEL sign.
-- The paddocks between the station and the suburbs/town are bare (arc 6).
+- The paddocks between the station and the suburbs/town are bare apart from lone
+  trees (arc 6).
 - The town's land rise and the west ridge's southern end meet in a plain grassy
   slope to the south-south-west; could use more bush or a few farm buildings.
 
@@ -135,3 +168,13 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
   (`scatter(700, 9500, …, 46000, …)`), drop suburb street trees beyond 2.4 km.
 - Load time grew (texture atlases, terrain, impostor bake): a few seconds on a
   decent laptop.
+- The station's own trees still block many binocular directions from the middle and
+  corners of the roof, which also hides some fires and creature routes. Consider
+  thinning or lowering them, or adding a raised spot (a ladder to the shop's roof
+  plant?) for the lookout.
+- Creatures are deliberately almost invisible at night except against lit windows,
+  fires, the HOTEL sign or a lighter sky. If they're too hard to ever notice, raise
+  the eye glint or add more light sources rather than lightening the silhouettes.
+- Test views: `fW/fNW/fNE/fSW/fN` are zoomed free cameras just outside the station's
+  trees (for judging forests); `tools/shoot.py` takes a JS snippet as a third
+  argument (e.g. to pin creatures and add views via `window.__VIEWS`).
