@@ -16,7 +16,7 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome',
             args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--allow-file-access-from-files'])
         pg = await b.new_page(viewport={'width': W, 'height': H})
-        pg.on('console', lambda m: print('CONSOLE', m.type, m.text[:400]) if (m.type=='error' or 'merge' in m.text or 'impostors' in m.text or 'suburbs' in m.text or m.text.startswith('town')) else None)
+        pg.on('console', lambda m: print('CONSOLE', m.type, m.text[:400]) if (m.type=='error' or 'merge' in m.text or 'impostors' in m.text or 'suburbs' in m.text or m.text.startswith('town') or m.text.startswith('TEST')) else None)
         pg.on('pageerror', lambda e: print('PAGEERROR', e))
         async def route(r):
             rel = r.request.url.split('three@0.170.0/')[1]

@@ -174,7 +174,7 @@ function creatureMaterial(map) {
         float n = vn(vUv * 22.0 + vec2(vSeed * 7.0, uTime * 0.7)) * 0.6 + vn(vUv * 55.0 - vec2(uTime * 1.3, vSeed)) * 0.4;
         float thr = 0.42 + n * 0.3 + (1.0 - vFade) * 0.75;
         if (a < thr) discard;
-        vec3 col = vec3(0.006, 0.007, 0.009);
+        vec3 col = vec3(0.0);   // pure black: any fixed "dark" colour ends up lighter than a moonlit scene
         float eye = smoothstep(0.35, 0.8, c.r) * vEye;
         col += vec3(1.0, 0.82, 0.55) * eye * 1.6;
         gl_FragColor = vec4(col, 1.0);
@@ -203,6 +203,10 @@ function buildRoutes() {
       polyRoute(pts, [0, 2, 2], 3, 'backyard');
     }
   }
+  // the paddock edge behind the first row of houses: the nearest and least hidden route,
+  // screened only by back fences, shrubs and the dark
+  { const v0 = suburbLayout.streetsV[0] - 48;
+    for (let u0 = -330; u0 < 330; u0 += 220) { const pts = []; for (let u = u0; u <= u0 + 200; u += 10) pts.push(uvWorld(u, v0)); polyRoute(pts, [2, 0, 1], 2.5, 'fence'); } }
   for (const h of suburbLayout.litHouses) {
     const pts = []; for (let u = h.u - 34; u <= h.u + 34; u += 4) pts.push(uvWorld(u, h.v - h.depth / 2 - 3.2));
     polyRoute(pts, [2, 0], 2, 'window');
@@ -320,7 +324,7 @@ export function updateCreatures(t) {
   for (let i = active.length - 1; i >= 0; i--) {
     const c = active[i], K = KIND[c.kind];
     const left = (c.end - c.s) * c.dir;
-    c.leaving = c.leaving || left < 5 || dark < 0.25;
+    c.leaving = c.leaving || left < 5 || (dark < 0.25 && !c.summoned);
     c.fade = clamp(c.fade + dt * (c.leaving ? -0.45 : 0.4), 0, 1);
     if (c.leaving && c.fade <= 0) { active.splice(i, 1); continue; }
     if (c.pause > 0) {
@@ -337,6 +341,34 @@ export function updateCreatures(t) {
   write();
 }
 
+// C key: bring a creature out on a route in the direction the camera is looking,
+// at any time of day (a viewing aid while building; it ignores the darkness rule)
+export function summonInView(cam) {
+  if (!mesh) return null;
+  const dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+  const look = Math.atan2(dir.x, -dir.z), half = THREE.MathUtils.degToRad(cam.fov) * cam.aspect * 0.4;
+  // for each route, the stretch that lies nearest the centre of the view
+  const cands = [];
+  for (const r of routes) {
+    if (active.some(c => c.route === r)) continue;
+    let best = 1e9, bs = 0;
+    for (let i = 0; i < r.P.length; i++) { const p = r.P[i]; let d = Math.atan2(p.x - cam.position.x, -(p.z - cam.position.z)) - look; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < best) { best = Math.abs(d); bs = r.cum[i]; } }
+    if (best < half) cands.push({ r, s: bs, d: best });
+  }
+  if (!cands.length) return null;
+  // back yards hide a creature almost completely, so use them only if nothing else is in view
+  const open = cands.filter(c => c.r.name !== 'backyard'), pool = open.length ? open : cands;
+  pool.sort((a, b) => a.d - b.d);
+  const { r, s } = pool[Math.floor(rnd() * Math.min(3, pool.length))];
+  if (active.length >= MAX) active.shift();
+  const kind = r.kinds[(rnd() * r.kinds.length) | 0], K = KIND[kind], dir2 = rnd() < 0.5 ? 1 : -1;
+  const L = Math.min(r.len, 160), a = clamp(s - L / 2, 0, r.len - L);
+  active.push({ route: r, kind, dir: dir2, s: clamp(s - dir2 * 25, a, a + L), end: dir2 > 0 ? a + L : a, speed: mix(K.speed[0], K.speed[1], rnd()), scale: mix(0.9, 1.15, rnd()),
+    phase: rnd() * 8, fade: 0, eye: 0, pause: 0, seed: rnd() * 100, leaving: false, summoned: true });
+  const p = r.P[0];
+  return `${K.name} · ${r.name} · ${Math.round(Math.hypot(p.x, p.z))} m`;
+}
+
 // test hook: pin a creature on a route for screenshots
 if (typeof window !== 'undefined') window.__creatures = {
   routes: () => routes.map((r, i) => [i, r.name, Math.round(r.len), Math.round(r.P[0].x), Math.round(r.P[0].z)]),
@@ -349,6 +381,8 @@ if (typeof window !== 'undefined') window.__creatures = {
   },
   where(ri, frac) { const r = routes[ri]; const c = { route: r, s: r.len * frac, dir: 1 }; const { p } = placeOn(c); return [p.x, p.y, p.z]; },
   free() { forced = false; active.length = 0; },
+  summon: (cam) => summonInView(cam),
+  step(t0, t1, dt = 0.05) { forced = false; lastT = null; for (let t = t0; t <= t1; t += dt) updateCreatures(t); return active.map(c => [c.route.name, KIND[c.kind].name, c.fade.toFixed(2)]); },
   sim(seconds, dt = 0.05) {   // run the night for a while; report who walked where
     forced = false; active.length = 0; lastT = null; nextSpawn = 2; const seen = [];
     for (let t = 0; t < seconds; t += dt) { updateCreatures(t); for (const c of active) if (!seen.includes(c)) seen.push(c); }

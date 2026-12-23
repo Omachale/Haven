@@ -85,8 +85,16 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
   station and a fire, along the main street behind the north row of shops, on the
   hotel roof behind the neon sign, and just behind crests (only the shoulders clear
   the skyline). Up to 3 at once, a new one every 10–45 s; they pause, and sometimes
-  their eyes catch the light. Test hooks: `__creatures.routes()`, `.pin(...)`,
-  `.sim(seconds)`.
+  their eyes catch the light. The nearest route (the paddock edge behind the first row
+  of houses, ~300 m) is the one you're most likely to actually see. They are drawn pure
+  black: any fixed "dark" colour came out *lighter* than the moonlit scene at night.
+  Key **C** calls one onto a route in the direction you're looking, at any time of day
+  (a viewing aid while building). Test hooks: `__creatures.routes()`, `.pin(...)`,
+  `.sim(seconds)`, `.summon(cam)`, `.step(t0, t1)`.
+- **Binoculars.** The eyepiece mask is a plain 2D canvas (an SVG mask with a blur filter
+  showed up as a flickering black block on Luke's machine). At night the view through
+  the binoculars is brightened (`binoGain()` in `main.js`, up to ×3.2 exposure), as real
+  binoculars gather more light than the eye; that's what makes shapes readable at night.
 - **Performance.** All shaders are compiled at load (`warmUp()` in `main.js`), so
   turning the camera or starting rain never stalls. The terrain shader samples its
   canopy and rock textures only where those biomes are present (explicit gradients via

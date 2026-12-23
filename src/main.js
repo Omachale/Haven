@@ -4,6 +4,7 @@ import { R, TEST, V3, emissives, lights, params, pools, progress, renderer, scen
 import { mergeStatic } from './env.js';
 import { atmo, buildAtmosphere, farCam, farScene, recaptureEnv, skyMat, syncFarCam, updateAtmosphere } from './atmosphere.js';
 import { buildWorld, updateWorld } from './world/world.js';
+import { summonInView } from './world/creatures.js';
 const CANOPY_Z0=-5.1;
 import { bloomPass, buildPost, composer, finalPass, renderPass } from './post.js';
 import { buildSky, updateMoths } from './sky.js';
@@ -48,8 +49,12 @@ export function buildGUI(){
   fq.add(params,'bloomOn').name('bloom').onChange(v=>bloomPass.enabled=v);
 }
 export const keys={};
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='KeyI'){setIso(camera!==ortho);params.view=viewMode;}if(e.code==='KeyV'){const o=['Free','Iso','Roof'];setView(o[(o.indexOf(viewMode)+1)%3]);params.view=viewMode;}if(e.code==='KeyB'){toggleBinoculars();params.view=viewMode;}if(e.code==='KeyT')cycleTime();if(e.code==='KeyR'){const o=['Off','Moderate','Heavy'];params.rain=o[(o.indexOf(params.rain)+1)%3];}if(e.code==='KeyH'){const h=document.getElementById('hud');h.style.display=h.style.display==='none'?'':'none';}});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='KeyI'){setIso(camera!==ortho);params.view=viewMode;}if(e.code==='KeyV'){const o=['Free','Iso','Roof'];setView(o[(o.indexOf(viewMode)+1)%3]);params.view=viewMode;}if(e.code==='KeyB'){toggleBinoculars();params.view=viewMode;}if(e.code==='KeyT')cycleTime();if(e.code==='KeyR'){const o=['Off','Moderate','Heavy'];params.rain=o[(o.indexOf(params.rain)+1)%3];}if(e.code==='KeyC'){const m=summonInView(camera);flash(m?'Something stirs: '+m:'No hiding place in that direction - try looking at the suburbs, town, lake or ridge');}if(e.code==='KeyH'){const h=document.getElementById('hud');h.style.display=h.style.display==='none'?'':'none';}});
 addEventListener('keyup',e=>{keys[e.code]=false;});
+let flashT=0;function flash(msg){let el=document.getElementById('flash');if(!el){el=document.createElement('div');el.id='flash';el.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;color:#ddd;font:13px system-ui;background:rgba(0,0,0,.55);padding:5px 10px;border-radius:4px;pointer-events:none';document.body.appendChild(el);}el.textContent=msg;el.style.display='';clearTimeout(flashT);flashT=setTimeout(()=>el.style.display='none',3500);}
+// binoculars gather more light than the eye: at night the view through them is brightened,
+// so shapes can be made out against moonlit grass and walls (it ramps in as the lens zooms)
+function binoGain(){if(viewMode!=='Roof')return;const z=Math.min(1,Math.max(0,(14-roof.fov)/6));renderer.toneMappingExposure*=1+2.2*atmo.night*z;}
 export const TIME_PRESETS=[23,5.95,13,18.1];
 export function cycleTime(){const i=TIME_PRESETS.findIndex(v=>Math.abs(v-params.time)<0.01);params.time=TIME_PRESETS[(i+1)%TIME_PRESETS.length];}
 export function moveCamera(dt){
@@ -68,7 +73,7 @@ export const clock=new THREE.Clock();let fpsAcc=0,fpsN=0,lastAdj=0;
 export function frame(){
   const dt=Math.min(clock.getDelta(),0.1),t=clock.elapsedTime;
   moveCamera(dt);if(controls)controls.update();updateRoof(dt,keys);
-  windU.uTime.value=t;finalPass.uniforms.uTime.value=t;updateMoths(t);updateWeather(dt,t);updateAtmosphere(t);updateWorld(t);
+  windU.uTime.value=t;finalPass.uniforms.uTime.value=t;updateMoths(t);updateWeather(dt,t);updateAtmosphere(t);binoGain();updateWorld(t);
   syncFarCam(camera);farScene.visible=viewMode!=='Iso';
   composer.render();
   const inf=renderer.info.render;const calls=inf.calls,tris=inf.triangles;renderer.info.reset();
@@ -101,7 +106,7 @@ window.__VIEWS=VIEWS;
 window.__shot=(name,tt=3)=>{const v=VIEWS[name];
   if(v.iso){setView('Iso');}else if(v.roof){setView('Roof');roofCam.position.set(v.roof[3]??0,roofCam.position.y,v.roof[4]??(CANOPY_Z0+0.8));roof.yaw=v.roof[0];roof.pitch=v.roof[1];roof.fov=roof.targetFov=v.roof[2];roof.binoc=v.roof[2]<14;updateRoof(0.016);}
   else{setView('Free');persp.fov=v.fov??(persp.userData.fov0??=persp.fov);persp.updateProjectionMatrix();controlsP.maxDistance=v.p[1]>100||v.fov?1e5:400;persp.position.set(...v.p);controlsP.target.set(...v.t);controlsP.update();}
-  windU.uTime.value=tt;updateMoths(tt);updateWeather(0,tt,true);updateAtmosphere(tt,true);updateWorld(tt);syncFarCam(camera);farScene.visible=viewMode!=='Iso';composer.render();return true;};
+  windU.uTime.value=tt;updateMoths(tt);updateWeather(0,tt,true);updateAtmosphere(tt,true);binoGain();updateWorld(tt);syncFarCam(camera);farScene.visible=viewMode!=='Iso';composer.render();return true;};
 window.__bench=(n=2)=>{const gl=renderer.getContext();const px=new Uint8Array(4);composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);renderer.info.reset();const t=performance.now();for(let i=0;i<n;i++){composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);}return {ms:(performance.now()-t)/n,calls:renderer.info.render.calls,tris:renderer.info.render.triangles};};
 window.__set=(o)=>{Object.assign(params,o);applyParams();};
 window.__atmo=atmo;window.__cam=()=>camera;

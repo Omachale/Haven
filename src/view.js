@@ -28,20 +28,24 @@ export const controlsO=new OrbitControls(ortho,canvasEl);controlsO.enableDamping
 controlsP.update();
 export let controls=controlsP;
 
-// binocular mask overlay: two eyepieces, slightly overlapping. A real SVG <mask>
-// (white = black overlay shows, black circles = cut-outs) so the overlap stays clear
-// (the old even-odd path painted the overlap black). Soft inner edge via blur.
-const mask=document.createElementNS('http://www.w3.org/2000/svg','svg');
+// binocular mask overlay: two large, overlapping eyepieces drawn on a plain 2D canvas
+// (an SVG <mask> + blur filter was tried and could render as a flickering black block).
+const mask=document.createElement('canvas');
 mask.setAttribute('style','position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none;z-index:4');
-mask.innerHTML=`<defs><filter id="binoSoft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter>
-  <mask id="binoMask" maskUnits="userSpaceOnUse"><rect id="binoR" fill="#fff"/><g filter="url(#binoSoft)"><circle id="binoA" fill="#000"/><circle id="binoB" fill="#000"/></g></mask></defs>
-  <rect id="binoFill" fill="#000" mask="url(#binoMask)"/>`;
 document.body.appendChild(mask);
-function drawMask(){const w=innerWidth,h=innerHeight,o0=0.80,r=Math.min(h*0.48,w*0.49/(1+o0)),cx=w/2,cy=h/2,o=r*o0;
-  for(const id of ['binoR','binoFill']){const e=mask.querySelector('#'+id);e.setAttribute('x',0);e.setAttribute('y',0);e.setAttribute('width',w);e.setAttribute('height',h);}
-  const set=(id,x)=>{const c=mask.querySelector('#'+id);c.setAttribute('cx',x);c.setAttribute('cy',cy);c.setAttribute('r',r);};
-  set('binoA',cx-o);set('binoB',cx+o);
-  mask.setAttribute('viewBox',`0 0 ${w} ${h}`);}
+function drawMask(){
+  const w=innerWidth,h=innerHeight;mask.width=w;mask.height=h;
+  const g=mask.getContext('2d'),o0=0.72,r=Math.min(h*0.6,w/(2*(1+o0))*1.04),cx=w/2,cy=h/2,o=r*o0;
+  g.fillStyle='#000';g.fillRect(0,0,w,h);
+  // cut the two eyepieces out, with a soft dark rim
+  g.globalCompositeOperation='destination-out';
+  for(const x of [cx-o,cx+o]){
+    const grd=g.createRadialGradient(x,cy,r*0.9,x,cy,r);
+    grd.addColorStop(0,'rgba(0,0,0,1)');grd.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=grd;g.beginPath();g.arc(x,cy,r,0,Math.PI*2);g.fill();
+  }
+  g.globalCompositeOperation='source-over';
+}
 drawMask();addEventListener('resize',drawMask);
 
 export function setView(mode){
