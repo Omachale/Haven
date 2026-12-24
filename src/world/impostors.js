@@ -232,6 +232,8 @@ const quad = (() => { const g = new THREE.PlaneGeometry(1, 2); g.translate(0, 1,
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 0.82, 0.57); return g; })();
 
 export function buildInstanced(list, mat, parent) {
+  // nothing grows under the lake
+  list = list.filter(t => Math.hypot(t.x - LAKE.x, t.z - LAKE.z) > LAKE.r * 1.5 || groundAt(t.x, t.z) > LAKE.y + 0.6);
   if (!list.length) return null;
   const g = new THREE.InstancedBufferGeometry().copy(quad);
   const tiles = new Float32Array(list.length), flips = new Float32Array(list.length);
