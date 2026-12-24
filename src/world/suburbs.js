@@ -27,7 +27,12 @@ const streetsV = []; { let v = SUBURB.v0; while (v < SUBURB.v1) { streetsV.push(
 const streetsU = [-1650, -1250, -850, -480, SUBURB.artU, 420, 820, 1220, 1620];
 const halfWidth = (v) => Math.min(1900, 260 + 0.72 * v);
 // layout facts other modules need (creature paths)
-export const suburbLayout = { streetsV, halfWidth, CU, SU, litHouses: [], burned: [] };
+// lots kept free of houses for the bigger landmarks town.js builds (u0, u1, v0, v1)
+const RESERVED = {
+  school: [-450, -190, 797, 901], church: [330, 410, 685, 789], shops: [-235, -65, 1133, 1237],
+  sports: [470, 770, 1021, 1125], tower: [560, 640, 1693, 1797], substation: [-760, -630, 2045, 2150],
+};
+export const suburbLayout = { streetsV, halfWidth, CU, SU, litHouses: [], burned: [], reserved: RESERVED };
 
 let rng = mulberry32(777);
 const R = (a, b) => a + (b - a) * rng();
@@ -315,6 +320,7 @@ export function buildSuburbs() {
         if (fbm(uc * 0.004, v * 0.004 + 7, 3) > 0.32) continue;
         const setback = R(6, 10), depth = R(8, 12);
         const vc = v + side * (6.6 + 1.5 + setback + depth / 2);
+        if (Object.values(RESERVED).some(([a, b, c, d]) => uc > a - 10 && uc < b + 10 && vc > c && vc < d)) continue;
         const [x, z] = toWorld(uc, vc);
         const faceDir = Vv.clone().multiplyScalar(-side);       // front faces the street
         const style = farBand ? pick(['bungalow', 'state', 'state', 'brick', 'two70s']) : pick(['bungalow', 'bungalow', 'state', 'state', 'brick', 'two70s']);
@@ -402,3 +408,6 @@ export function buildSuburbs() {
   console.log('suburbs', JSON.stringify(suburbStats));
 }
 export function updateSuburbs() { litU.uLit.value = atmo.night; }
+
+// test helper
+if (typeof window !== 'undefined') window.__suburbs = { toWorld, layout: suburbLayout };

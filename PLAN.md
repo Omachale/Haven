@@ -186,3 +186,36 @@ in `src/core.js` (`PAD`, `CANOPY`, `SHOP`, `ROAD`).
 - Test views: `fW/fNW/fNE/fSW/fN` are zoomed free cameras just outside the station's
   trees (for judging forests); `tools/shoot.py` takes a JS snippet as a third
   argument (e.g. to pin creatures and add views via `window.__VIEWS`).
+
+## Filling the sparse areas (24 Dec)
+Luke asked for the near fields first, then south towards town, the flanks, then the
+northern suburbs. All four are done (first pass):
+- **Near fields** (`fields.js`): a paddock grid aligned with the highway (`PADDOCK` in
+  `terrain.js`, shared with the terrain shader, which tints each paddock lush, dry or
+  rank and darkens the fence lines). Each boundary is a post fence, a gorse hedge, or a
+  pine shelter belt (belts only outside the N/S/E sightlines). Scrub thickets, tussock in
+  rank paddocks, cabbage and dead trees; silage bales, stock yards, troughs, a Southern
+  Cross windmill (fan turns with the wind), caravan, wrecks, farm tracks. The terrain
+  blends into the station's own ground colour out to ~380 m. `CLEARINGS` in `terrain.js`
+  keep regrowth off the farmyards.
+- **New impostor plants**: gorse (yellow flowers), flax, toetoe, tussock, radiata pine
+  (atlas now 15 tiles, 3840 px wide). Flowers and plumes are untextured straps (the leaf
+  texture is green).
+- **South** (`south.js` + a section in `town.js`): Station Road's town entrance (derelict
+  FUEL station, MOTEL neon, warehouses, container yard, RURAL SUPPLIES, stock truck,
+  power poles); a railway ~950 m south that swings round the lake, a level crossing on
+  Station Road and an abandoned freight train; lifestyle blocks with L-shaped shelter
+  belts on the SW slope. Regrowth in the roof's sightlines (N, S, E) is thinned to 25%.
+- **Flanks** (`flanks.js`): dairy farm NE, baches at both ends of the near lake shore,
+  paddock hedges and belts out to 1.5 km, shoreline flax; sawmill where the highway
+  meets the western forest, houses in clearings, a cell tower on the west ridge with a
+  blinking red aviation light. Nothing grows under the lake (`buildInstanced` filter).
+  Two station trees were moved to open a west view from the roof.
+- **Northern suburbs** (a section in `town.js`, lots reserved via `RESERVED` in
+  `suburbs.js`): school with field and rugby posts, church with spire, shops on the
+  arterial, sports ground with floodlight towers, a concrete water tower, a substation
+  and a line of transmission pylons (with sagging wires) up into the foothills.
+  Town chunks now have separate keys for the north so culling still works.
+- Cost: about +3–5% draws/triangles over the morning's numbers.
+- Next ideas: more variety inside the suburbs (a motorway overbridge, a petrol station,
+  a marae or community hall), a quarry scar on the ridge, birds by day.

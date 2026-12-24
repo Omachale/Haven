@@ -5,6 +5,7 @@ import { farScene, atmo } from '../atmosphere.js';
 import { groundAt, LAKE, PADDOCK, urbanMask } from './terrain.js';
 import { extraHouses, extraBuilders } from './suburbs.js';
 import { VARIANT, makeTree } from './impostors.js';
+import { townLayout } from './town.js';
 
 /* ======================================================================
    The east and west flanks.
@@ -125,7 +126,36 @@ function cellTower() {
   grp.updateMatrixWorld(); halo.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new V3(bx, best + H, bz), new V3(0, 7, 0), new V3(0, 1, 0)));
 }
 
-export function buildFlanks() { rng = mulberry32(9191); cellTower(); }
+// transmission pylons from the substation up to the foothills, with sagging conductors
+function pylons() {
+  const line = townLayout.pylonLine; if (!line || line.length < 2) return;
+  const H = 36, parts = [];
+  const bar = (a, b, w) => { const d = new V3().subVectors(b, a), L = d.length(); const g = new THREE.BoxGeometry(w, L, w); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); parts.push(g); };
+  const c4 = [[1, 1], [1, -1], [-1, -1], [-1, 1]], wAt = (t) => 4.5 + (1.0 - 4.5) * Math.min(1, t * 1.15);
+  for (const [sx, sz] of c4) bar(new V3(sx * 4.5, 0, sz * 4.5), new V3(sx * 1.0, H * 0.87, sz * 1.0), 0.28);
+  for (let k = 0; k < 7; k++) for (let e = 0; e < 4; e++) { const t0 = k / 7 * 0.87, t1 = (k + 1) / 7 * 0.87, [ax, az2] = c4[e], [bx, bz] = c4[(e + 1) % 4];
+    bar(new V3(ax * wAt(t0), t0 * H, az2 * wAt(t0)), new V3(bx * wAt(t1), t1 * H, bz * wAt(t1)), 0.1); }
+  for (const y of [0.62, 0.75, 0.87]) bar(new V3(-8, y * H, 0), new V3(8, y * H, 0), 0.25);          // cross-arms
+  bar(new V3(0, H * 0.87, 0), new V3(0, H, 0), 0.3);                                                  // earth peak
+  const geo = mergeGeometries(parts);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0x5d5e5c }), line.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), tops = [];
+  line.forEach(([x, z], i) => { const [nx, nz] = line[Math.min(line.length - 1, i + 1)], [px, pz] = line[Math.max(0, i - 1)];
+    const yaw = Math.atan2(nx - px, nz - pz) + Math.PI / 2, y = groundAt(x, z) - 0.5;
+    q.setFromAxisAngle(up, yaw); m4.compose(new V3(x, y, z), q, new V3(1, 1, 1)); mesh.setMatrixAt(i, m4);
+    tops.push({ x, y, z, yaw }); });
+  mesh.frustumCulled = false; farScene.add(mesh);
+  // conductors: three per side, sagging between towers
+  const pts = [];
+  for (let i = 0; i < tops.length - 1; i++) { const a = tops[i], b = tops[i + 1];
+    for (const y of [0.62, 0.75, 0.87]) for (const s2 of [-7.5, 7.5]) {
+      const pa = new V3(Math.cos(a.yaw) * s2, y * H - 1.5, -Math.sin(a.yaw) * s2).add(new V3(a.x, a.y, a.z)), pb = new V3(Math.cos(b.yaw) * s2, y * H - 1.5, -Math.sin(b.yaw) * s2).add(new V3(b.x, b.y, b.z));
+      let prev = pa; for (let k = 1; k <= 10; k++) { const t = k / 10, p = pa.clone().lerp(pb, t); p.y -= Math.sin(Math.PI * t) * 9; pts.push(prev.x, prev.y, prev.z, p.x, p.y, p.z); prev = p; } } }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  farScene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x1c1c1c, fog: true })));
+}
+
+export function buildFlanks() { rng = mulberry32(9191); cellTower(); pylons(); }
 export function updateFlanks(t) {
   if (!lamp) return;
   // aviation red: a slow blink, brighter at night

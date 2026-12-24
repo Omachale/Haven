@@ -3,7 +3,7 @@ import { mulberry32, clamp, smooth, mix, V3, windU, mkCanvas } from '../core.js'
 import { farScene, atmo } from '../atmosphere.js';
 import { groundAt } from './terrain.js';
 import { TT, tileUV, buildTownAtlas, buildRoofTextures } from './facades.js';
-import { Acc, hexRGB, fade } from './suburbs.js';
+import { Acc, hexRGB, fade, suburbLayout, toWorld } from './suburbs.js';
 import { makeTree, buildInstanced, impostorMat, VARIANT } from './impostors.js';
 
 /* ======================================================================
@@ -162,7 +162,7 @@ function townWallMaterial(atlas) {
 const townU = { uLit: { value: 0 } };
 
 export let townStats = {};
-export const townLayout = { MAIN_B, STREET_A, STREET_B, hotelRoof: null, burnedBlock: [], stationRoad: null };
+export const townLayout = { MAIN_B, STREET_A, STREET_B, hotelRoof: null, burnedBlock: [], stationRoad: null, pylonLine: [] };
 export function buildTown() {
   rng = mulberry32(2026); neon.letters.length = 0;
   const atlas = buildTownAtlas(), roofTex = buildRoofTextures();
@@ -173,7 +173,8 @@ export function buildTown() {
     street: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   const SECT = 6, chunks = new Map();
-  const chunkFor = (x, z) => { const a = Math.atan2(x, z); const s = clamp(Math.floor((a + 0.9) / 1.8 * SECT), 0, SECT - 1);
+  // town chunks fan out to the south; the northern suburb landmarks get chunks of their own
+  const chunkFor = (x, z) => { const nth = z < 0, a = nth ? Math.atan2(x, -z) : Math.atan2(x, z); const s = (nth ? 100 : 0) + clamp(Math.floor((a + (nth ? 1.6 : 0.9)) / (nth ? 3.2 : 1.8) * SECT), 0, SECT - 1);
     if (!chunks.has(s)) chunks.set(s, { walls: new Acc([{ name: 'aTint', size: 3 }, { name: 'aLit', size: 1 }]), iron: new Acc(), solids: new Acc(), street: new Acc() }); return chunks.get(s); };
   const trees = [];
   const occupied = [];   // [a0,a1,b0,b1] footprints of landmarks, so plain buildings avoid them
@@ -297,6 +298,57 @@ export function buildTown() {
     // an abandoned stock truck on the verge
     { const p = at(0.66, 7), A = chunkFor(p.x, p.z), f = new V3().crossVectors(p.toRoad, up).normalize(), y = groundAt(p.x, p.z);
       A.solids.box(new V3(p.x, y + 1.7, p.z), null, f, 1.25, 1.5, 5, [0.35, 0.3, 0.22]); A.solids.box(new V3(p.x, y + 1.5, p.z).addScaledVector(f, 6), null, f, 1.2, 1.3, 1.2, [0.55, 0.1, 0.08]); }
+  }
+
+  // ---- landmarks among the northern suburbs ------------------------------------
+  // a school, a church, a row of shops on the arterial, a sports ground with floodlight
+  // towers, a water tower, and a substation fed by a line of pylons from the foothills
+  {
+    const RS = suburbLayout.reserved, up = new V3(0, 1, 0);
+    const Uw = new V3(suburbLayout.CU, 0, -suburbLayout.SU), Vw = new V3(-suburbLayout.SU, 0, -suburbLayout.CU), south = Vw.clone().negate();
+    const W = (u, v) => toWorld(u, v);
+    const bld = (u, v, f, w, d, floors, kind, state, opts) => { const [x, z] = W(u, v); return building(chunkFor(x, z), x, z, f, w, d, floors, kind, state, opts); };
+    const post = (u, v, h, col, r = 0.12) => { const [x, z] = W(u, v); chunkFor(x, z).solids.box(new V3(x, groundAt(x, z) + h / 2, z), null, Vw, r, h / 2, r, col); };
+    // school: three classroom blocks, a hall, a playing field with rugby posts
+    { const [u0, u1, v0, v1] = RS.school;
+      for (let k = 0; k < 3; k++) bld(u0 + 30 + k * 0, v0 + 22 + k * 26, south, 46, 9, 1, 'office', k === 1 ? 'burned' : 'damaged', { glass: false });
+      bld(u0 + 92, v0 + 40, south, 26, 18, 2, 'shed', 'damaged');
+      const fu = (u0 + u1) / 2 + 55, fv = (v0 + v1) / 2;
+      for (const du of [-45, 45]) { post(fu + du, fv - 2.8, 7, [0.75, 0.75, 0.72], 0.1); post(fu + du, fv + 2.8, 7, [0.75, 0.75, 0.72], 0.1);
+        const [x, z] = W(fu + du, fv); chunkFor(x, z).solids.box(new V3(x, groundAt(x, z) + 3, z), null, Uw, 0.06, 0.06, 2.8, [0.75, 0.75, 0.72]); }
+      for (let u = u0; u <= u1; u += 4) { post(u, v0 + 2, 1.8, [0.3, 0.32, 0.3], 0.04); }
+    }
+    // church on a corner, with a timber spire
+    { const [u0, u1, v0, v1] = RS.church, uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
+      const res = bld(uc, vc, south, 14, 26, 1, 'church', 'damaged');
+      const [x, z] = W(uc, vc - 15), A = chunkFor(x, z), g = groundAt(x, z);
+      A.solids.box(new V3(x, g + 6, z), null, south, 2.6, 6, 2.6, [0.62, 0.6, 0.55]);
+      pyramid(A.iron, new V3(x, g + 12, z), 2.8, 12, [0.25, 0.27, 0.27]);
+    }
+    // shops on the arterial: a corner dairy and a short row with a verandah, facing the road
+    { const [u0, u1, v0, v1] = RS.shops;
+      for (let k = 0; k < 4; k++) bld(u0 + 12, v0 + 14 + k * 22, Uw.clone(), 20, 14, 1, 'heritage', ['damaged', 'boarded', 'burned', 'intact'][k], {});
+      for (let k = 0; k < 3; k++) bld(u1 - 14, v0 + 20 + k * 26, Uw.clone().negate(), 24, 16, k === 1 ? 2 : 1, 'heritage', ['intact', 'damaged', 'boarded'][k], {});
+    }
+    // sports ground: a field, rugby posts, four floodlight towers, a small stand
+    { const [u0, u1, v0, v1] = RS.sports, fu = (u0 + u1) / 2, fv = (v0 + v1) / 2;
+      for (const du of [-55, 55]) for (const dv of [-3, 3]) post(fu + du, fv + dv, 8, [0.8, 0.8, 0.78], 0.1);
+      for (const [du, dv] of [[-70, -42], [70, -42], [-70, 42], [70, 42]]) { post(fu + du, fv + dv, 26, [0.45, 0.45, 0.43], 0.3);
+        const [x, z] = W(fu + du, fv + dv); chunkFor(x, z).solids.box(new V3(x, groundAt(x, z) + 26.5, z), null, Vw, 2.2, 0.9, 0.4, [0.15, 0.15, 0.15]); }
+      bld(fu, v0 + 6, Vw.clone(), 30, 8, 1, 'shed', 'damaged');
+    }
+    // water tower: a concrete tank on a column, on the rise
+    { const [u0, u1, v0, v1] = RS.tower, [x, z] = W((u0 + u1) / 2, (v0 + v1) / 2), A = chunkFor(x, z), g = groundAt(x, z);
+      cylinder(A.solids, new V3(x, g, z), 2.4, 22, [0.5, 0.49, 0.46], 12, false);
+      cylinder(A.solids, new V3(x, g + 22, z), 7.5, 8, [0.56, 0.55, 0.52], 16, true);
+      A.solids.box(new V3(x, g + 21.6, z), null, south, 7.8, 0.4, 7.8, [0.4, 0.39, 0.37], false);
+    }
+    // substation and a line of transmission pylons marching up to the foothills
+    { const [u0, u1, v0, v1] = RS.substation, uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
+      for (let k = 0; k < 6; k++) { const [x, z] = W(uc - 40 + (k % 3) * 40, vc - 20 + Math.floor(k / 3) * 40); chunkFor(x, z).solids.box(new V3(x, groundAt(x, z) + 2.2, z), null, south, 2.5, 2.2, 3.5, [0.42, 0.43, 0.42]); }
+      for (let u = u0; u <= u1; u += 3) { post(u, v0, 2.4, [0.4, 0.4, 0.4], 0.04); post(u, v1, 2.4, [0.4, 0.4, 0.4], 0.04); }
+      townLayout.pylonLine = []; for (let v = v1 + 260; v < 8200; v += 380) townLayout.pylonLine.push(W(uc + Math.sin(v / 1300) * 120, v));
+    }
   }
 
   // ---- ordinary blocks along the streets ---------------------------------------
