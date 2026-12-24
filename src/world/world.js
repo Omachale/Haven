@@ -7,6 +7,7 @@ import { weather } from '../weather.js';
 import { planNearRing, buildNearRing } from './nearring.js';
 import { buildCreatures, updateCreatures } from './creatures.js';
 import { buildFires, updateFires } from './fires.js';
+import { planFields, buildFields, updateFields } from './fields.js';
 import { farScene } from '../atmosphere.js';
 
 // Distant world: terrain, mountains, forests and settlements. Each arc adds a
@@ -18,10 +19,12 @@ export async function buildWorld(progress){
   buildImpostors(t.fineGrid);
   planLake();
   planNearRing();
+  planFields();
   await progress('Building the suburbs…', 0.86);
   buildSuburbs();
   buildLake();
   buildNearRing();
+  buildFields();
   await progress('Ruining the town…', 0.88);
   buildTown();
   buildFires();
@@ -33,4 +36,5 @@ export function updateWorld(t){
   updateLake(t, weather.amt);
   updateFires(t, farScene.fog && farScene.fog.color);
   updateCreatures(t);
+  updateFields(t);
 }

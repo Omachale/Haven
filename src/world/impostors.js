@@ -4,7 +4,7 @@ import { renderer, world, GeoBuf, bufToGeo, cylBetween, R, rng, clamp, smooth, m
 import { MAT, leafAtlas } from '../textures.js';
 import { LEAF, BARK, STRAPS, broadleafTree, cabbageTree, addLeafCard, addStrap } from '../vegetation.js';
 import { farScene } from '../atmosphere.js';
-import { groundAt, groundUnder, forestDensity, LAKE } from './terrain.js';
+import { groundAt, groundUnder, forestDensity, LAKE, inClearing } from './terrain.js';
 
 /* ======================================================================
    Impostor trees
@@ -15,8 +15,8 @@ import { groundAt, groundUnder, forestDensity, LAKE } from './terrain.js';
    Variants: 0-2 bush broadleaf, 3 cabbage tree, 4-5 podocarp, 6 tree fern, 7 dead,
    8-9 open street trees.
    ====================================================================== */
-export const TILES = 10, TILE_W = 256, TILE_H = 512;
-export const VARIANT = { broad: [0, 1, 2], cabbage: [3], podo: [4, 5], fern: [6], dead: [7], street: [8, 9] };
+export const TILES = 15, TILE_W = 256, TILE_H = 512;
+export const VARIANT = { broad: [0, 1, 2], cabbage: [3], podo: [4, 5], fern: [6], dead: [7], street: [8, 9], gorse: [10], flax: [11], toetoe: [12], pine: [13], tussock: [14] };
 export let atlas = null;
 const frames = [];   // per variant: {H (frame height in m), treeH (actual tree height)}
 
@@ -85,6 +85,71 @@ function bushTree(height, shape) {
   // a cap on top so the crown has no hole in the middle
   for (let k = 0; k < 40; k++) { const p = top.clone().add(new V3(R(-1, 1) * rx * height * 0.5, R(0.1, 1) * ry * height * 0.7, R(-1, 1) * rx * height * 0.5)); addLeafCard(top, p, R(1.4, 2.2) * sz, 0, tint, 0.5); }
 }
+// Gorse: a dense, low, wide dome, dark green with yellow flowers
+function gorse(h) {
+  const dark = new THREE.Color().setHSL(0.27, 0.45, 0.22), yellow = new THREE.Color(0.4, 0.31, 0.04);
+  for (let l = 0; l < 6; l++) {
+    const a = l / 6 * 6.28 + R(-0.4, 0.4), c = new V3(Math.cos(a) * h * 0.45, h * R(0.4, 0.6), Math.sin(a) * h * 0.45), lr = h * R(0.45, 0.6);
+    for (let k = 0; k < 34; k++) {
+      const u = R(0, 6.28), v = Math.acos(R(-0.3, 1)), d = R(0.75, 1.05) * lr;
+      const p = c.clone().add(new V3(Math.sin(v) * Math.cos(u) * d, Math.cos(v) * d * 0.8, Math.sin(v) * Math.sin(u) * d));
+      p.y = Math.max(p.y, 0.15);
+      addLeafCard(c, p, R(0.45, 0.7), 0, dark, 0.3);
+      // yellow flowers: small untextured flecks on the upper surface (the leaf texture is green)
+      if (p.y > c.y && rng() < 0.22) { const d = new V3(R(-1, 1), R(0.2, 1), R(-1, 1)).normalize(); addStrap(p.clone().addScaledVector(d, 0.1), d, R(0.18, 0.3), R(0.14, 0.22), 0, yellow, yellow, 0.3, 1, 0.8); }
+    }
+  }
+}
+// Flax (harakeke): a fan of long sword leaves, and a few tall dark flower stalks
+function flax(h) {
+  const c0 = new THREE.Color(0.05, 0.075, 0.035), c1 = new THREE.Color(0.1, 0.13, 0.055);
+  for (let i = 0; i < 44; i++) {
+    const az = R(0, 6.28), el = R(0.95, 1.45), dir = new V3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+    addStrap(new V3(R(-0.15, 0.15), 0, R(-0.15, 0.15)), dir, h * R(0.7, 1.0), 0.1, R(0.12, 0.35), c0, c1, 0.2, 6, 0.1);
+  }
+  for (let i = 0; i < 2; i++) { const top = new V3(R(-0.4, 0.4), h * R(1.2, 1.45), R(-0.4, 0.4)); BARK.push(cylBetween(new V3(0, 0, 0), top, 0.025, 0.015, 4));
+    for (let k = 0; k < 5; k++) BARK.push(cylBetween(top.clone().add(new V3(0, -k * 0.18, 0)), top.clone().add(new V3(R(-0.25, 0.25), -k * 0.18 + 0.1, R(-0.25, 0.25))), 0.02, 0.01, 3)); }
+}
+// Toetoe: a fountain of thin arching leaves, with pale feathery plumes on tall stems
+function toetoe(h) {
+  const c0 = new THREE.Color(0.12, 0.14, 0.06), c1 = new THREE.Color(0.26, 0.26, 0.12);
+  for (let i = 0; i < 110; i++) {
+    const az = R(0, 6.28), el = R(0.75, 1.4), dir = new V3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+    addStrap(new V3(R(-0.25, 0.25), 0, R(-0.25, 0.25)), dir, h * R(0.5, 0.75), 0.05, R(0.45, 0.85), c0, c1, 0.3, 5, 0.1);
+  }
+  const cream = new THREE.Color(0.29, 0.27, 0.2);
+  for (let i = 0; i < 7; i++) {
+    const lean = new V3(R(-0.3, 0.3), 0, R(-0.3, 0.3)), top = new V3(lean.x * h, h * R(0.75, 0.92), lean.z * h);
+    BARK.push(cylBetween(new V3(0, 0, 0), top, 0.014, 0.008, 3));
+    // a drooping plume hanging off the top of the stem
+    for (let k = 0; k < 9; k++) { const d = new V3(lean.x * 1.2 + R(-0.25, 0.25), R(-1, -0.55), lean.z * 1.2 + R(-0.25, 0.25)).normalize(); addStrap(top.clone().add(new V3(0, 0.1, 0)), d, R(0.45, 0.7), R(0.07, 0.12), 0.05, cream, cream.clone().multiplyScalar(0.8), 0.6, 3, 0.4); }
+  }
+}
+// Tussock: a dense tuft of fine golden-green blades, no plumes
+function tussock(h) {
+  const c0 = new THREE.Color(0.13, 0.13, 0.06), c1 = new THREE.Color(0.3, 0.27, 0.12);
+  for (let i = 0; i < 90; i++) {
+    const az = R(0, 6.28), el = R(0.6, 1.45), dir = new V3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+    addStrap(new V3(R(-0.12, 0.12), 0, R(-0.12, 0.12)), dir, h * R(0.7, 1.1), 0.04, R(0.3, 0.7), c0, c1, 0.3, 4, 0.1);
+  }
+}
+// Radiata pine: tall straight trunk, dark tufted crown in the top half, dead lower branches
+function pine(h) {
+  const tint = new THREE.Color().setHSL(0.3, 0.3, 0.2);
+  BARK.push(cylBetween(new V3(0, -0.3, 0), new V3(R(-0.3, 0.3), h * 0.97, R(-0.3, 0.3)), h * 0.022, h * 0.007, 9));
+  for (let y = h * 0.2; y < h * 0.42; y += R(1.2, 2.2)) { const a = R(0, 6.28), L = R(1, 2.5); BARK.push(cylBetween(new V3(0, y, 0), new V3(Math.cos(a) * L, y - L * 0.3, Math.sin(a) * L), 0.06, 0.02, 3)); }
+  // an irregular, broad, rounded crown of dense tufts
+  for (let y = h * 0.42; y < h * 0.98; y += R(1.1, 1.7)) {
+    const t = (y - h * 0.42) / (h * 0.56), L = (t < 0.7 ? h * 0.15 : h * 0.15 * (1 - (t - 0.7) / 0.3) * 0.8) * R(0.7, 1.2) + 1.0;
+    for (let b = 0; b < 5; b++) {
+      if (rng() < 0.15) continue;
+      const a = b / 5 * 6.28 + R(-0.5, 0.5), end = new V3(Math.cos(a) * L, y + R(0, 0.9), Math.sin(a) * L);
+      BARK.push(cylBetween(new V3(0, y, 0), end, 0.09, 0.03, 3));
+      for (let k = 0; k < 18; k++) { const f = R(0.3, 1.1), p = new V3(end.x * f, y + (end.y - y) * f + R(-0.2, 0.9), end.z * f).add(new V3(R(-0.8, 0.8), 0, R(-0.8, 0.8))); addLeafCard(new V3(0, y - 0.5, 0), p, R(1.3, 2.0), 0, tint, 0.4); }
+    }
+    for (let k = 0; k < 6; k++) addLeafCard(new V3(0, y - 0.5, 0), new V3(R(-1.5, 1.5), y + R(0, 1), R(-1.5, 1.5)), R(1.3, 1.9), 0, tint, 0.4);   // fill round the trunk
+  }
+}
 function treeFern(height) {
   const top = new V3(R(-0.2, 0.2), height, R(-0.2, 0.2));
   BARK.push(cylBetween(new V3(0, -0.1, 0), top, 0.16, 0.13, 7));
@@ -111,6 +176,8 @@ function bakeAtlas() {
     () => broadleafTree(0, 0, 12, { lean: 0.15 }),
     // open, high-pruned street trees: you can see the houses through and under them
     () => broadleafTree(0, 0, 11), () => broadleafTree(0, 0, 13, { lean: 0.12 }),
+    // farmland: gorse, flax, toetoe, and the pines of a shelter belt
+    () => gorse(2.2), () => flax(2.3), () => toetoe(3.0), () => pine(27), () => tussock(1.0),
   ];
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
   cam.position.set(0, 0, 50); cam.lookAt(0, 0, 0);
@@ -198,7 +265,7 @@ function chooseVariant(x, z, h) {
   if (n > 2600) return rnd < 0.45 ? pick(VARIANT.podo) : rnd < 0.88 ? pick(VARIANT.broad) : VARIANT.fern[0];
   return rnd < 0.68 ? pick(VARIANT.broad) : rnd < 0.84 ? VARIANT.cabbage[0] : rnd < 0.93 ? pick(VARIANT.podo) : VARIANT.dead[0];
 }
-const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15], [10, 16], [11, 18]];
+const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15], [10, 16], [11, 18], [1.6, 2.8], [1.8, 2.6], [2.4, 3.4], [22, 32], [0.7, 1.2]];
 export function makeTree(x, z, v, scale = 1) {
   const hr = HEIGHTS[v], h = R(hr[0], hr[1]) * scale;
   // stand on the ground as drawn, sunk to the lowest point under the cut-out's width
@@ -233,7 +300,7 @@ export function buildImpostors(fineGrid) {
     }
   };
   // near band: scattered regrowth only, sparse, and the view north kept fairly open
-  scatter(50, 700, 60000, 2000, (d, r, x, z) => Math.pow(d, 2.2) * 0.9 * smooth(50, 90, r) * (x < -450 ? 1 : 0.4));
+  scatter(50, 700, 60000, 2000, (d, r, x, z) => inClearing(x, z) ? 0 : Math.pow(d, 2.2) * 0.9 * smooth(50, 90, r) * (x < -450 ? 1 : 0.4));
   // far band: forests proper
   scatter(700, 9500, 260000, 46000, (d) => Math.pow(d, 1.6));
   // 2) tree fringe along visible crests of the foothills and front range

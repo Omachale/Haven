@@ -203,6 +203,22 @@ export function terrainMaterial() {
         }
         vec3 cGrass=mix(vec3(0.085,0.095,0.04),vec3(0.16,0.15,0.07),nC.g)*(0.8+0.4*nA.r);
         cGrass=mix(cGrass,cGrass*vec3(0.75,0.8,0.7),reg.b*0.6);
+        // farmland patchwork near the station: each paddock (grid shared with fields.js) gets its
+        // own character - lush, dry, rank - with rougher, darker grass along the fence lines
+        {
+          vec2 pc=(wp-vec2(${PADDOCK.x0.toFixed(1)},${PADDOCK.z0.toFixed(1)}))/vec2(${PADDOCK.dx.toFixed(1)},${PADDOCK.dz.toFixed(1)});
+          vec2 cell=floor(pc),fr=fract(pc);
+          float ph=fract(sin(dot(cell,vec2(41.3,289.1)))*43758.5);
+          vec3 tintP=ph<0.35?vec3(0.92,1.12,0.82):ph<0.6?vec3(1.3,1.12,0.7):ph<0.85?vec3(0.78,0.88,0.7):vec3(1.05,1.0,0.85);
+          float edge=min(min(fr.x,1.0-fr.x)*${PADDOCK.dx.toFixed(1)},min(fr.y,1.0-fr.y)*${PADDOCK.dz.toFixed(1)});
+          float near=(1.0-smoothstep(1200.0,1700.0,rr))*(1.0-reg.b);
+          vec3 cP=cGrass*tintP*mix(0.72,1.0,smoothstep(1.5,6.0,edge));
+          cGrass=mix(cGrass,cP,near);
+          // close in: rank, mottled pasture that blends into the station's own ground (< 160 m)
+          if(rr<1500.0){ float m=texture2D(tNoise,wp/8.5+0.3).g; cGrass*=mix(1.0,mix(0.72,1.18,m),near); }
+          float closeIn=1.0-smoothstep(150.0,380.0,rr);
+          cGrass=mix(cGrass,vec3(0.07,0.064,0.033)*(0.7+0.6*nC.r),closeIn*0.8);
+        }
         vec3 cScrub=mix(vec3(0.16,0.14,0.08),vec3(0.24,0.21,0.12),nC.r)*(0.85+0.3*nB.r);
         col+=cGrass*grass+cScrub*scrub;
         if(rock>0.002){
@@ -314,6 +330,13 @@ export function groundUnder(x, z, w) {
   const r = Math.hypot(x, z) || 1, tx = -z / r * w, tz = x / r * w;
   return Math.min(groundAt(x, z), groundAt(x + tx, z + tz), groundAt(x - tx, z - tz));
 }
+
+// farm paddock grid near the station (shared by the terrain shader and fields.js);
+// the highway (z = 17) is one of the grid lines
+export const PADDOCK = { x0: 35, z0: 17, dx: 170, dz: 150 };
+// open ground kept clear of regrowth trees: farm buildings and yards, the car yard
+export const CLEARINGS = [[140, 130, 300, 245], [-290, 190, -180, 285], [190, -60, 330, 15], [270, -190, 340, -130]];
+export const inClearing = (x, z) => CLEARINGS.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 
 export const MTN = { a0: THREE.MathUtils.degToRad(-82), a1: THREE.MathUtils.degToRad(82), r0: 3300 };
 export let terrainMeshes = [];
