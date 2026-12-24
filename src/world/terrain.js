@@ -209,7 +209,8 @@ export function terrainMaterial() {
           vec2 pc=(wp-vec2(${PADDOCK.x0.toFixed(1)},${PADDOCK.z0.toFixed(1)}))/vec2(${PADDOCK.dx.toFixed(1)},${PADDOCK.dz.toFixed(1)});
           vec2 cell=floor(pc),fr=fract(pc);
           float ph=fract(sin(dot(cell,vec2(41.3,289.1)))*43758.5);
-          vec3 tintP=ph<0.35?vec3(0.92,1.12,0.82):ph<0.6?vec3(1.3,1.12,0.7):ph<0.85?vec3(0.78,0.88,0.7):vec3(1.05,1.0,0.85);
+          vec3 tintP=ph<0.35?vec3(0.95,1.06,0.9):ph<0.6?vec3(1.14,1.06,0.82):ph<0.85?vec3(0.85,0.9,0.8):vec3(1.03,1.0,0.9);
+          tintP=mix(vec3(1.0),tintP,0.6+0.4*nB.g);   // and not uniform within a paddock
           float edge=min(min(fr.x,1.0-fr.x)*${PADDOCK.dx.toFixed(1)},min(fr.y,1.0-fr.y)*${PADDOCK.dz.toFixed(1)});
           float near=(1.0-smoothstep(1200.0,1700.0,rr))*(1.0-reg.b);
           vec3 cP=cGrass*tintP*mix(0.72,1.0,smoothstep(1.5,6.0,edge));

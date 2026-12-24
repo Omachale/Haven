@@ -162,7 +162,7 @@ function townWallMaterial(atlas) {
 const townU = { uLit: { value: 0 } };
 
 export let townStats = {};
-export const townLayout = { MAIN_B, STREET_A, STREET_B, hotelRoof: null, burnedBlock: [] };
+export const townLayout = { MAIN_B, STREET_A, STREET_B, hotelRoof: null, burnedBlock: [], stationRoad: null };
 export function buildTown() {
   rng = mulberry32(2026); neon.letters.length = 0;
   const atlas = buildTownAtlas(), roofTex = buildRoofTextures();
@@ -191,6 +191,7 @@ export function buildTown() {
   // "Station Road" connects the town to the highway (towards Haven)
   { // a gently curving road from the highway (just east of the station) to the town's west street
     const [ex, ez] = tw(-130, -800), c = (t) => { const x = mix(40, ex, t * t * (3 - 2 * t)) + Math.sin(t * Math.PI) * 120, z = mix(24, ez, t); return [x, z]; };
+    townLayout.stationRoad = c;
     const A = chunkFor(0, 1200), N = 60;
     for (let k = 0; k < N; k++) { const [x0, z0] = c(k / N), [x1, z1] = c((k + 1) / N); const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz), px = -dz / l * 4.5, pz = dx / l * 4.5;
       const p = (x, z) => new V3(x, groundAt(x, z) + 0.2, z);
@@ -242,6 +243,60 @@ export function buildTown() {
     g.fillStyle = 'rgba(40,30,20,0.55)'; for (let i = 0; i < 30; i++) g.fillRect(Math.random() * 512, Math.random() * 96, 30, 10);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(22, 4), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) })); sign.material.map.colorSpace = THREE.SRGBColorSpace;
     sign.position.copy(res.P(0, 21.3, 8.2)); sign.lookAt(sign.position.clone().add(north)); sign.rotateZ(0.05); farScene.add(sign);
+  }
+
+  // ---- the edge of town along Station Road -------------------------------------
+  // a derelict rival petrol station, a motel, warehouses and a container yard, a rural
+  // supplies store: the usual NZ town entrance, all facing the road
+  {
+    const road = townLayout.stationRoad, up = new V3(0, 1, 0);
+    const at = (t, off) => { const [x0, z0] = road(t), [x1, z1] = road(Math.min(1, t + 0.01)); const l = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / l, nz = (x1 - x0) / l;
+      return { x: x0 + nx * off, z: z0 + nz * off, toRoad: new V3(-nx * Math.sign(off), 0, -nz * Math.sign(off)) }; };
+    const board = (text, bg, fg, pos, f, w, h, font = 800) => { const c = mkCanvas(512, Math.round(512 * h / w)), g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = fg; g.font = `${font} ${Math.round(c.height * 0.62)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, c.height * 0.54);
+      g.fillStyle = 'rgba(40,30,20,0.5)'; for (let i = 0; i < 24; i++) g.fillRect(Math.random() * 512, Math.random() * c.height, 20 + Math.random() * 40, 6 + Math.random() * 12);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide })); m.position.copy(pos); m.lookAt(pos.clone().add(f)); farScene.add(m); return m; };
+    const pole = (A, x, z, h) => A.solids.box(new V3(x, groundAt(x, z) + h / 2, z), null, new V3(0, 0, 1), 0.18, h / 2, 0.18, [0.3, 0.3, 0.29]);
+    const toStation = (x, z) => new V3(-x, 0, -z).normalize();
+    // derelict petrol station, west side
+    { const p = at(0.93, -30), A = chunkFor(p.x, p.z), f = p.toRoad, r = new V3().crossVectors(up, f).normalize(), y = groundAt(p.x, p.z);
+      building(A, p.x - f.x * 18, p.z - f.z * 18, f, 14, 9, 1, 'heritage', 'boarded');
+      const C = (a, b) => new V3(p.x, y, p.z).addScaledVector(r, a).addScaledVector(f, b);
+      for (const [a, b] of [[-8, -4], [8, -4], [-8, 4], [8, 4]]) A.solids.box(C(a, b).add(new V3(0, 2.6, 0)), null, f, 0.2, 2.6, 0.2, [0.55, 0.55, 0.52]);
+      A.solids.box(C(0, 0).add(new V3(0, 5.4, 0)), null, f, 10, 0.4, 6, [0.62, 0.6, 0.56]);
+      A.solids.box(C(-1.5, 3.4).add(new V3(0, 5.35, 0)), null, f, 4, 0.5, 0.3, [0.06, 0.06, 0.06]);    // a fallen fascia panel hangs off
+      for (const a of [-4, 4]) A.solids.box(C(a, 0).add(new V3(0, 0.8, 0)), null, f, 0.5, 0.8, 0.4, [0.5, 0.15, 0.12]);
+      const sp = C(10, 7); pole(A, sp.x, sp.z, 8);
+      board('FUEL', '#1d4f2e', '#f2d23a', sp.clone().add(new V3(0, groundAt(sp.x, sp.z) + 7.6 - sp.y, 0)), toStation(sp.x, sp.z), 4, 2);
+    }
+    // motel, east side: a long row of units facing the road, an office at the end, a neon MOTEL sign by the road
+    { const p = at(0.86, 34), A = chunkFor(p.x, p.z), f = p.toRoad, r = new V3().crossVectors(up, f).normalize();
+      building(A, p.x, p.z, f, 46, 9, 1, 'flats', 'damaged');
+      const o = new V3(p.x, 0, p.z).addScaledVector(r, -27).addScaledVector(f, 4); building(A, o.x, o.z, f, 9, 9, 1, 'heritage', 'intact');
+      const sp = new V3(p.x, 0, p.z).addScaledVector(f, 24).addScaledVector(r, -26); pole(A, sp.x, sp.z, 9);
+      neonSign(new V3(sp.x, groundAt(sp.x, sp.z) + 9.6, sp.z), toStation(sp.x, sp.z), 'MOTEL', 2.0);
+    }
+    // warehouses and a container yard, west side
+    { for (const [t, off, w, d] of [[0.78, -55, 44, 26], [0.72, -62, 36, 30]]) { const p = at(t, off); building(chunkFor(p.x, p.z), p.x, p.z, p.toRoad, w, d, 2, 'shed', rng() < 0.5 ? 'damaged' : 'intact'); }
+      const p = at(0.81, -30), A = chunkFor(p.x, p.z), f = p.toRoad, r = new V3().crossVectors(up, f).normalize();
+      const cols = [[0.55, 0.12, 0.08], [0.1, 0.25, 0.45], [0.15, 0.35, 0.2], [0.6, 0.45, 0.1], [0.4, 0.4, 0.38], [0.5, 0.2, 0.05]];
+      for (let i = 0; i < 16; i++) { const a = (i % 4) * 7 - 10 + R(-0.5, 0.5), b = Math.floor(i / 4) % 2 * 3.2 + R(-0.2, 0.2), lvl = i >= 8 ? 1 : 0;
+        if (rng() < 0.2) continue; const c = new V3(p.x, groundAt(p.x, p.z), p.z).addScaledVector(r, a).addScaledVector(f, b + (lvl ? 0 : 0)).add(new V3(0, 1.3 + lvl * 2.6, 0));
+        A.solids.box(c, null, r.clone().applyAxisAngle(up, R(-0.08, 0.08)), 6, 1.3, 1.25, cols[(rng() * cols.length) | 0].map(v => v * R(0.8, 1.1))); }
+    }
+    // rural supplies store, east side, with its sign and a row of tanks
+    { const p = at(0.7, 40), A = chunkFor(p.x, p.z), f = p.toRoad, r = new V3().crossVectors(up, f).normalize();
+      const res = building(A, p.x, p.z, f, 32, 20, 2, 'shed', 'intact');
+      board('RURAL SUPPLIES', '#2a5a2a', '#f0f0e0', res.P(0, 10.4, 6.6), f, 16, 2.4);
+      for (let i = 0; i < 4; i++) { const c = new V3(p.x, 0, p.z).addScaledVector(r, 20 + i * 4).addScaledVector(f, 4); A.solids.box(c.clone().setY(groundAt(c.x, c.z) + 1.6), null, f, 1.5, 1.6, 1.5, [0.2, 0.3, 0.22]); }
+    }
+    // power poles down the east verge of Station Road, a few leaning
+    for (let t = 0.04; t < 0.97; t += 0.028) { const p = at(t, 8), A = chunkFor(p.x, p.z), y = groundAt(p.x, p.z), lean = rng() < 0.15 ? R(-0.12, 0.12) : 0;
+      A.solids.box(new V3(p.x, y + 4.8, p.z), null, new V3(lean, 0, 1).normalize(), 0.13, 4.8, 0.13, [0.3, 0.28, 0.26]); A.solids.box(new V3(p.x, y + 9.2, p.z), null, p.toRoad, 0.07, 0.07, 1.0, [0.22, 0.2, 0.18]); }
+    // an abandoned stock truck on the verge
+    { const p = at(0.66, 7), A = chunkFor(p.x, p.z), f = new V3().crossVectors(p.toRoad, up).normalize(), y = groundAt(p.x, p.z);
+      A.solids.box(new V3(p.x, y + 1.7, p.z), null, f, 1.25, 1.5, 5, [0.35, 0.3, 0.22]); A.solids.box(new V3(p.x, y + 1.5, p.z).addScaledVector(f, 6), null, f, 1.2, 1.3, 1.2, [0.55, 0.1, 0.08]); }
   }
 
   // ---- ordinary blocks along the streets ---------------------------------------

@@ -300,7 +300,10 @@ export function buildImpostors(fineGrid) {
     }
   };
   // near band: scattered regrowth only, sparse, and the view north kept fairly open
-  scatter(50, 700, 60000, 2000, (d, r, x, z) => inClearing(x, z) ? 0 : Math.pow(d, 2.2) * 0.9 * smooth(50, 90, r) * (x < -450 ? 1 : 0.4));
+  // sightlines from the roof to the suburbs (N), the town (S) and the lake (E) keep their regrowth thin
+  const sight = (x, z) => { const a = Math.atan2(x, -z), d = (b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    return d(0) < 0.45 || d(Math.PI) < 0.42 || d(Math.PI / 2) < 0.3 ? 0.25 : 1; };
+  scatter(50, 700, 60000, 2000, (d, r, x, z) => inClearing(x, z) ? 0 : Math.pow(d, 2.2) * 0.9 * smooth(50, 90, r) * (x < -450 ? 1 : 0.4) * sight(x, z));
   // far band: forests proper
   scatter(700, 9500, 260000, 46000, (d) => Math.pow(d, 1.6));
   // 2) tree fringe along visible crests of the foothills and front range
