@@ -245,6 +245,12 @@ northern suburbs. All four are done (first pass):
 - Far grass (terrain shader) greener, and the blend near the station goes to green.
 - ~8,000 green grass clumps (tussock cut-outs tinted green) across the near fields.
 - Compass strip at the top of the screen (`drawCompass` in main.js): 0° = north.
-- Apartment block candidates (`apartments.js`, see-through outlines with letters):
-  A west-north-west ~172 m (287°), B south-west ~163 m (225°), C south-east ~163 m (130°).
-  Waiting for Luke to choose; then replace the outline with the real 8-storey building.
+- **The tower** (`tower.js`, replaces the candidate outlines): Luke chose spot A but much
+  closer: a 12-storey 1970s council block ~52 m out on bearing ~287° (WNW), long face to
+  the station, in the near scene (shadows, rain). Weathered concrete facade textures
+  drawn on canvases (dark, broken, boarded, curtained windows, streaks, soot plumes above
+  three burned-out flats, graffiti), balcony slabs and coloured parapet panels with some
+  missing, roof plant room, tank, aerials and dish, rubble and a burned car at the foot.
+  Two windows glow at night (`updateTower`). The station's shadow area was widened to
+  ±72 m to cover it. Its footprint is in `CLEARINGS` / the fields `BLOCK` list.
+  Ideas: a figure in one of the lit windows, a creature route along a balcony.

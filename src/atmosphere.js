@@ -98,7 +98,7 @@ export function buildAtmosphere() {
   // near lights (station scene). The directional light is the sun by day and the moon by night.
   const dn = new THREE.DirectionalLight(0xffffff, 0.5);
   dn.castShadow = true; dn.shadow.mapSize.set(2048, 2048);
-  const sc = dn.shadow.camera; sc.left = -55; sc.right = 55; sc.top = 55; sc.bottom = -55; sc.near = 1; sc.far = 400;
+  const sc = dn.shadow.camera; sc.left = -72; sc.right = 72; sc.top = 72; sc.bottom = -72;   // wide enough for the tower to the WNW sc.near = 1; sc.far = 400;
   dn.shadow.bias = -0.0006; dn.shadow.normalBias = 0.05;
   dn.target.position.set(0, 0, -4);
   world.add(dn, dn.target);

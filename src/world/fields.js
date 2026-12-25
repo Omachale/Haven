@@ -37,7 +37,7 @@ const az = (x, z) => Math.atan2(x, -z);                 // 0 = north, + = east
 const inCorridor = (x, z) => { const a = az(x, z), d = (b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   return d(0) < 0.62 || d(Math.PI) < 0.55 || d(Math.PI / 2) < 0.38; };
 // places to keep clear: the road, the station grounds, the farm buildings and the car yard
-const BLOCK = [[150, 140, 260, 215], [-275, 200, -195, 280], [195, -50, 325, 10], [-40, -40, 40, 40]];
+const BLOCK = [[-72, -36, -28, 6], [150, 140, 260, 215], [-275, 200, -195, 280], [195, -50, 325, 10], [-40, -40, 40, 40]];
 const blocked = (x, z) => Math.abs(z - 17) < 9 || BLOCK.some(([a, b, c, d]) => x > a && x < c && z > b && z < d) || urbanMask(x, z) > 0.25;
 const ph = (i, j) => { const v = Math.sin(i * 41.3 + j * 289.1) * 43758.5; return v - Math.floor(v); };   // same hash as the shader
 

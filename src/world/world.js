@@ -11,7 +11,7 @@ import { planFields, buildFields, updateFields } from './fields.js';
 import { planSouth, buildSouth } from './south.js';
 import { planFlanks, buildFlanks, updateFlanks } from './flanks.js';
 import { planRural, buildRural } from './rural.js';
-import { buildApartmentSpots } from './apartments.js';
+import { buildTower, updateTower } from './tower.js';
 import { farScene } from '../atmosphere.js';
 
 // Distant world: terrain, mountains, forests and settlements. Each arc adds a
@@ -37,7 +37,7 @@ export async function buildWorld(progress){
   buildSouth();
   buildFlanks();
   buildRural();
-  buildApartmentSpots();   // candidate outlines - remove once a spot is chosen
+  buildTower();
   buildFires();
   buildCreatures();
 }
@@ -49,4 +49,5 @@ export function updateWorld(t){
   updateCreatures(t);
   updateFields(t);
   updateFlanks(t);
+  updateTower(t);
 }

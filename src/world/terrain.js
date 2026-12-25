@@ -349,8 +349,8 @@ export function groundUnder(x, z, w) {
 // farm paddock grid near the station (shared by the terrain shader and fields.js);
 // the highway (z = 17) is one of the grid lines
 export const PADDOCK = { x0: 35, z0: 17, dx: 170, dz: 150 };
-// open ground kept clear of regrowth trees: farm buildings and yards, the car yard
-export const CLEARINGS = [[140, 130, 300, 245], [-290, 190, -180, 285], [190, -60, 330, 15], [270, -190, 340, -130]];
+// open ground kept clear of regrowth trees: the tower, farm buildings and yards, the car yard
+export const CLEARINGS = [[-72, -36, -28, 6], [140, 130, 300, 245], [-290, 190, -180, 285], [190, -60, 330, 15], [270, -190, 340, -130]];
 export const inClearing = (x, z) => CLEARINGS.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 
 // what each paddock is: grass of some kind, or a crop. One table, used by the terrain
