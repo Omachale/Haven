@@ -201,7 +201,7 @@ export function terrainMaterial() {
           cForest=mix(cForest,cForest*vec3(1.25,1.05,0.7),smoothstep(0.6,0.9,cp.g)*0.6); // some yellower crowns
           col+=cForest*forest;
         }
-        vec3 cGrass=mix(vec3(0.085,0.095,0.04),vec3(0.16,0.15,0.07),nC.g)*(0.8+0.4*nA.r);
+        vec3 cGrass=mix(vec3(0.065,0.1,0.032),vec3(0.125,0.165,0.058),nC.g)*(0.8+0.4*nA.r);
         cGrass=mix(cGrass,cGrass*vec3(0.75,0.8,0.7),reg.b*0.6);
         // farmland patchwork near the station: each paddock (grid shared with fields.js) gets its
         // own character - lush, dry, rank - with rougher, darker grass along the fence lines
@@ -232,7 +232,7 @@ export function terrainMaterial() {
           // close in: rank, mottled pasture that blends into the station's own ground (< 160 m)
           if(rr<1500.0){ float m=texture2D(tNoise,wp/8.5+0.3).g; cGrass*=mix(1.0,mix(0.72,1.18,m),near); }
           float closeIn=1.0-smoothstep(150.0,380.0,rr);
-          cGrass=mix(cGrass,vec3(0.07,0.064,0.033)*(0.7+0.6*nC.r),closeIn*(pt<3.5?0.8:0.25));
+          cGrass=mix(cGrass,vec3(0.07,0.11,0.034)*(0.75+0.5*nC.r),closeIn*(pt<3.5?0.6:0.2));
         }
         vec3 cScrub=mix(vec3(0.16,0.14,0.08),vec3(0.24,0.21,0.12),nC.r)*(0.85+0.3*nB.r);
         col+=cGrass*grass+cScrub*scrub;

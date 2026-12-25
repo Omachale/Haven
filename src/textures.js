@@ -25,22 +25,30 @@ export function buildMaterials(){
   MAT.paintYellow=new THREE.MeshStandardMaterial({color:0xf0b81e,roughness:0.55});
   MAT.paintYellowDecal=MAT.paintYellow.clone();Object.assign(MAT.paintYellowDecal,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 
-  // --- wild ground: soil, leaf litter, moss (tile 5 m)
+  // --- near ground: rich green pasture, a few drier patches, a little bare soil (tile 4 m)
   const gr=genTex(1024,1024,(u,v,x,y,o)=>{
-    const n=fbm(u*5,v*5,5,5,5), m=fbm(u*9+3,v*9+7,4,9,9), f=vn(u*90,v*90,90,90), s=ih(x,y);
-    // overgrown pasture: mostly rank grass (fine streaks), drier straw patches, a little bare soil
-    const blade=vn(u*260,v*60,260,60)*0.5+vn(u*90,v*420,90,420)*0.5;
-    const dry=smooth(-0.05,0.35,m);
-    let r=mix(0.095,0.2,dry)+blade*0.03,g=mix(0.12,0.17,dry)+blade*0.035,b=mix(0.045,0.075,dry)+blade*0.01;
-    const soil=smooth(-0.2,-0.45,n);r=mix(r,0.15,soil);g=mix(g,0.12,soil);b=mix(b,0.085,soil);
-    const moss=0;
-    // leaf litter
-    const leaf=vor(u*70,v*70)<0.08&&ih(Math.floor(u*70),Math.floor(v*70))>0.55;
-    if(leaf){r=0.24+f*0.04;g=0.16;b=0.08;}
-    if(s>0.992){r+=0.12;g+=0.11;b+=0.1;} // pebbles
-    o[0]=r;o[1]=g;o[2]=b;o[3]=n*0.8+f*0.3+(leaf?0.4:0);o[4]=0.95-moss*0.1;
-  },{normalStrength:2.2});
+    const n=fbm(u*5,v*5,5,5,5), m=fbm(u*9+3,v*9+7,4,9,9), f=vn(u*90,v*90,90,90);
+    const blade=vn(u*260,v*60,260,60)*0.5+vn(u*90,v*420,90,420)*0.5, fine=vn(u*512,v*512,512,512);
+    const dry=smooth(0.18,0.5,m)*0.7;
+    let r=mix(0.12,0.24,dry)+blade*0.045-fine*0.03,g=mix(0.21,0.24,dry)+blade*0.06-fine*0.03,b=mix(0.05,0.085,dry)+blade*0.015;
+    const soil=smooth(-0.3,-0.5,n);r=mix(r,0.16,soil);g=mix(g,0.13,soil);b=mix(b,0.09,soil);
+    o[0]=r;o[1]=g;o[2]=b;o[3]=n*0.6+f*0.3+blade*0.4;o[4]=0.95;
+  },{normalStrength:1.8});
   MAT.ground=new THREE.MeshStandardMaterial({map:tex(gr.color,{repeat:[80,80]}),normalMap:tex(gr.normal,{srgb:false,repeat:[80,80]}),roughness:0.95});
+  // break up the 4 m repeat: blend a rotated, rescaled copy and broad lush/dry patches (~30 m)
+  { const N=256,c=mkCanvas(N,N),g=c.getContext('2d'),im=g.createImageData(N,N);
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=(y*N+x)*4;im.data[i]=(fbm(x/N*6,y/N*6,4,6,6)*0.5+0.5)*255;im.data[i+1]=(fbm(x/N*3+5,y/N*3+1,4,3,3)*0.5+0.5)*255;im.data[i+2]=(fbm(x/N*4+9,y/N*4+3,4,4,4)*0.5+0.5)*255;im.data[i+3]=255;}
+    g.putImageData(im,0,0);const macro=tex(c,{srgb:false});
+    MAT.ground.onBeforeCompile=(sh)=>{
+      sh.uniforms.tMacro={value:macro};
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tMacro;').replace('#include <map_fragment>',`
+        vec4 g1=texture2D(map,vMapUv), g2=texture2D(map,vec2(vMapUv.y,-vMapUv.x)*0.61+0.37);
+        vec4 mc=texture2D(tMacro,vMapUv*0.11);
+        vec3 gc=mix(g1.rgb,g2.rgb,smoothstep(0.35,0.65,mc.r));
+        gc*=mix(0.8,1.15,mc.g);
+        gc=mix(gc,gc*vec3(1.15,1.04,0.72),smoothstep(0.62,0.85,mc.b)*0.55);
+        diffuseColor.rgb*=gc;`);
+    }; }
 
   // --- canopy soffit (linear metal tray), shop render, tiles, steel, bark, rust
   const sof=mkCanvas(256,256),gs=sof.getContext('2d');gs.fillStyle='#d9dcdc';gs.fillRect(0,0,256,256);

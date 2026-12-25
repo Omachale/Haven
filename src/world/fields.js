@@ -95,6 +95,13 @@ function scrub() {
     const n = 3 + (rng() * 12 | 0), spread = R(4, 14);
     for (let i = 0; i < n; i++) { const x = cx + R(-spread, spread), z = cz + R(-spread, spread); if (!blocked(x, z) && !isCrop(x, z)) addPlant(makeTree(x, z, rng() < 0.85 ? v : VARIANT.cabbage[0], v === VARIANT.gorse[0] ? R(0.8, 1.6) : R(0.7, 1.15))); }
   }
+  // clumps of longer green grass across the near fields: tussock cut-outs tinted green (2 triangles each)
+  for (let k = 0; k < 9000; k++) {
+    const r = 38 + Math.pow(rng(), 1.6) * 380, a = R(0, Math.PI * 2), x = Math.sin(a) * r, z = -Math.cos(a) * r;
+    if (blocked(x, z) || isCrop(x, z)) continue;
+    const t = makeTree(x, z, VARIANT.tussock[0], R(0.65, 1.15)), g = R(0.6, 0.85);
+    t.tint = [0.42 * g, 0.8 * g, 0.32 * g]; addPlant(t);
+  }
   // every paddock: the odd cabbage tree, a dead tree, a lone gorse bush or flax
   for (let k = 0; k < 260; k++) {
     const a = R(0, Math.PI * 2), r = R(70, 700), x = Math.sin(a) * r, z = -Math.cos(a) * r;

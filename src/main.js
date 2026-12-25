@@ -70,9 +70,26 @@ addEventListener('resize',onResize);
 
 export const fmtTime=(h)=>{const m=Math.round(h*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
 export const clock=new THREE.Clock();let fpsAcc=0,fpsN=0,lastAdj=0;
+// compass: a strip across the top showing which way the camera faces (0 = north, 90 = east)
+const compass=document.createElement('canvas');compass.width=420;compass.height=44;
+compass.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:5;pointer-events:none;width:420px;height:44px';
+document.body.appendChild(compass);let lastHead=-999;const _cd=new THREE.Vector3();
+function drawCompass(){
+  camera.getWorldDirection(_cd);const head=((Math.atan2(_cd.x,-_cd.z)*180/Math.PI)+360)%360;
+  if(Math.abs(head-lastHead)<0.15)return;lastHead=head;
+  const g=compass.getContext('2d'),W=420,pxPerDeg=W/120;g.clearRect(0,0,W,44);
+  g.fillStyle='rgba(0,0,0,0.45)';g.fillRect(0,0,W,30);
+  const names={0:'N',45:'NE',90:'E',135:'SE',180:'S',225:'SW',270:'W',315:'NW'};
+  g.textAlign='center';g.textBaseline='middle';
+  for(let d=Math.floor((head-62)/15)*15;d<=head+62;d+=15){const dd=((d%360)+360)%360,x=W/2+(d-head)*pxPerDeg;
+    const big=dd%45===0;g.strokeStyle='rgba(230,230,220,0.8)';g.beginPath();g.moveTo(x,big?2:4);g.lineTo(x,big?9:7);g.stroke();
+    if(big){g.fillStyle=dd===0?'#ff8a6a':'#e8e4d8';g.font=(dd%90===0?'bold 15px':'12px')+' system-ui';g.fillText(names[dd],x,19);}}
+  g.fillStyle='#ffd27a';g.beginPath();g.moveTo(W/2,30);g.lineTo(W/2-6,40);g.lineTo(W/2+6,40);g.fill();
+  g.font='bold 11px system-ui';g.fillStyle='#ffd27a';g.fillText(Math.round(head)+'°',W/2+26,37);
+}
 export function frame(){
   const dt=Math.min(clock.getDelta(),0.1),t=clock.elapsedTime;
-  moveCamera(dt);if(controls)controls.update();updateRoof(dt,keys);
+  moveCamera(dt);if(controls)controls.update();updateRoof(dt,keys);drawCompass();
   windU.uTime.value=t;finalPass.uniforms.uTime.value=t;updateMoths(t);updateWeather(dt,t);updateAtmosphere(t);binoGain();updateWorld(t);
   syncFarCam(camera);farScene.visible=viewMode!=='Iso';
   composer.render();
@@ -106,7 +123,7 @@ window.__VIEWS=VIEWS;
 window.__shot=(name,tt=3)=>{const v=VIEWS[name];
   if(v.iso){setView('Iso');}else if(v.roof){setView('Roof');roofCam.position.set(v.roof[3]??0,roofCam.position.y,v.roof[4]??(CANOPY_Z0+0.8));roof.yaw=v.roof[0];roof.pitch=v.roof[1];roof.fov=roof.targetFov=v.roof[2];roof.binoc=v.roof[2]<14;updateRoof(0.016);}
   else{setView('Free');persp.fov=v.fov??(persp.userData.fov0??=persp.fov);persp.updateProjectionMatrix();controlsP.maxDistance=v.p[1]>100||v.fov?1e5:400;persp.position.set(...v.p);controlsP.target.set(...v.t);controlsP.update();}
-  windU.uTime.value=tt;updateMoths(tt);updateWeather(0,tt,true);updateAtmosphere(tt,true);binoGain();updateWorld(tt);syncFarCam(camera);farScene.visible=viewMode!=='Iso';composer.render();return true;};
+  windU.uTime.value=tt;updateMoths(tt);updateWeather(0,tt,true);updateAtmosphere(tt,true);binoGain();updateWorld(tt);syncFarCam(camera);farScene.visible=viewMode!=="Iso";lastHead=-999;drawCompass();composer.render();return true;};
 window.__bench=(n=2)=>{const gl=renderer.getContext();const px=new Uint8Array(4);composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);renderer.info.reset();const t=performance.now();for(let i=0;i<n;i++){composer.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);}return {ms:(performance.now()-t)/n,calls:renderer.info.render.calls,tris:renderer.info.render.triangles};};
 window.__set=(o)=>{Object.assign(params,o);applyParams();};
 window.__atmo=atmo;window.__cam=()=>camera;

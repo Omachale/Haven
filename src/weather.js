@@ -147,7 +147,9 @@ export function puddleNoise(){
   g.putImageData(img,0,0);const t=tex(c,{srgb:false});t.anisotropy=1;return t;
 }
 export function addWet(mat,{puddles=true}={}){
-  mat.onBeforeCompile=(sh)=>{
+  const prev=mat.onBeforeCompile;   // keep any hook the material already has (e.g. the ground's)
+  mat.onBeforeCompile=(sh,r)=>{
+    if(prev)prev(sh,r);
     Object.assign(sh.uniforms,wetU);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;')
       .replace('#include <project_vertex>','#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;');

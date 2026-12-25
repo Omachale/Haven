@@ -237,3 +237,14 @@ northern suburbs. All four are done (first pass):
   single row): rows along the highway east and west, gappy clumps on Station Road, a
   few along paddock edges.
 - Scrub and tussock now stay out of crops (`isCrop`).
+
+## Green fields, compass, apartment spots (25 Dec, evening)
+- Near ground (`textures.js`): rich green pasture instead of brown/olive; the 4 m tile
+  repeat is broken up in the shader (a rotated, rescaled second sample plus ~30 m lush/dry
+  patches). `addWet` (weather.js) now chains any existing `onBeforeCompile` hook.
+- Far grass (terrain shader) greener, and the blend near the station goes to green.
+- ~8,000 green grass clumps (tussock cut-outs tinted green) across the near fields.
+- Compass strip at the top of the screen (`drawCompass` in main.js): 0° = north.
+- Apartment block candidates (`apartments.js`, see-through outlines with letters):
+  A west-north-west ~172 m (287°), B south-west ~163 m (225°), C south-east ~163 m (130°).
+  Waiting for Luke to choose; then replace the outline with the real 8-storey building.
