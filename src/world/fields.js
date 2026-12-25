@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, smooth, mix, V3, mkCanvas, world, windU } from '../core.js';
 import { farScene } from '../atmosphere.js';
-import { groundAt, urbanMask, PADDOCK } from './terrain.js';
+import { groundAt, urbanMask, PADDOCK, PT, paddockType, isCrop } from './terrain.js';
 import { extraBuilders, fade, hexRGB } from './suburbs.js';
 import { VARIANT, makeTree, buildInstanced, impostorMat } from './impostors.js';
 
@@ -89,22 +89,22 @@ function scrub() {
   // gorse thickets, flax by the wet low spots, toetoe in drains
   for (let k = 0; k < 120; k++) {
     const a = R(0, Math.PI * 2), r = R(60, 650), cx = Math.sin(a) * r, cz = -Math.cos(a) * r;
-    if (blocked(cx, cz)) continue;
+    if (blocked(cx, cz) || isCrop(cx, cz)) continue;
     const low = groundAt(cx, cz) < groundAt(cx + 30, cz) - 0.5;
     const v = low ? (rng() < 0.6 ? VARIANT.flax[0] : VARIANT.toetoe[0]) : rng() < 0.8 ? VARIANT.gorse[0] : VARIANT.toetoe[0];
     const n = 3 + (rng() * 12 | 0), spread = R(4, 14);
-    for (let i = 0; i < n; i++) { const x = cx + R(-spread, spread), z = cz + R(-spread, spread); if (!blocked(x, z)) addPlant(makeTree(x, z, rng() < 0.85 ? v : VARIANT.cabbage[0], v === VARIANT.gorse[0] ? R(0.8, 1.6) : R(0.7, 1.15))); }
+    for (let i = 0; i < n; i++) { const x = cx + R(-spread, spread), z = cz + R(-spread, spread); if (!blocked(x, z) && !isCrop(x, z)) addPlant(makeTree(x, z, rng() < 0.85 ? v : VARIANT.cabbage[0], v === VARIANT.gorse[0] ? R(0.8, 1.6) : R(0.7, 1.15))); }
   }
   // every paddock: the odd cabbage tree, a dead tree, a lone gorse bush or flax
   for (let k = 0; k < 260; k++) {
     const a = R(0, Math.PI * 2), r = R(70, 700), x = Math.sin(a) * r, z = -Math.cos(a) * r;
-    if (blocked(x, z)) continue;
+    if (blocked(x, z) || isCrop(x, z)) continue;
     const q = rng(), v = q < 0.32 ? VARIANT.cabbage[0] : q < 0.42 ? VARIANT.dead[0] : q < 0.72 ? VARIANT.gorse[0] : q < 0.86 ? VARIANT.flax[0] : VARIANT.tussock[0];
     addPlant(makeTree(x, z, v, v === VARIANT.dead[0] ? R(0.4, 0.7) : v === VARIANT.cabbage[0] ? R(0.7, 1.2) : v === VARIANT.tussock[0] ? R(0.9, 1.4) : R(0.7, 1.3)));
   }
   // rank paddocks: tussock everywhere (small toetoe without much plume showing)
   for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
-    if (ph(i, j) < 0.6 || ph(i, j) > 0.85) continue;                 // the shader's "rank" paddocks
+    if (paddockType(i, j) !== PT.RANK) continue;                       // rank paddocks only (same table as the shader)
     const X = x0 + i * dx, Z = z0 + j * dz;
     for (let k = 0; k < 70; k++) {
       const x = X + R(3, dx - 3), z = Z + R(3, dz - 3), r = Math.hypot(x, z);

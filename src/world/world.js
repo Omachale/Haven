@@ -10,6 +10,7 @@ import { buildFires, updateFires } from './fires.js';
 import { planFields, buildFields, updateFields } from './fields.js';
 import { planSouth, buildSouth } from './south.js';
 import { planFlanks, buildFlanks, updateFlanks } from './flanks.js';
+import { planRural, buildRural } from './rural.js';
 import { farScene } from '../atmosphere.js';
 
 // Distant world: terrain, mountains, forests and settlements. Each arc adds a
@@ -24,6 +25,7 @@ export async function buildWorld(progress){
   planFields();
   planSouth();
   planFlanks();
+  planRural();
   await progress('Building the suburbs…', 0.86);
   buildSuburbs();
   buildLake();
@@ -33,6 +35,7 @@ export async function buildWorld(progress){
   buildTown();
   buildSouth();
   buildFlanks();
+  buildRural();
   buildFires();
   buildCreatures();
 }

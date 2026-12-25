@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, mix, V3 } from '../core.js';
 import { farScene } from '../atmosphere.js';
-import { groundAt } from './terrain.js';
+import { groundAt, isCrop } from './terrain.js';
 import { extraHouses, extraBuilders } from './suburbs.js';
 import { VARIANT, makeTree } from './impostors.js';
 import { townLayout } from './town.js';
@@ -127,7 +127,7 @@ export function planSouth() {
         trees.push(makeTree(x, z, pine ? VARIANT.pine[0] : VARIANT.gorse[0], pine ? R(0.75, 1.05) : R(0.9, 1.5))); }
     }
     // scattered scrub and cabbage trees over the slope
-    for (let k = 0; k < 160; k++) { const x = R(-1500, -250), z = R(650, 1750); const q = rng();
+    for (let k = 0; k < 160; k++) { const x = R(-1500, -250), z = R(650, 1750); const q = rng(); if (isCrop(x, z)) continue;
       trees.push(makeTree(x, z, q < 0.3 ? VARIANT.cabbage[0] : q < 0.75 ? VARIANT.gorse[0] : q < 0.9 ? VARIANT.flax[0] : VARIANT.dead[0], R(0.6, 1.2))); }
   });
 }

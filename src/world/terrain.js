@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fbm, vn, ih, mkCanvas, tex, clamp, smooth, mix, genTex } from '../core.js';
+import { fbm, vn, ih, mkCanvas, tex, clamp, smooth, mix, genTex, mulberry32 } from '../core.js';
 import { farScene } from '../atmosphere.js';
 
 /* ======================================================================
@@ -162,7 +162,7 @@ function noiseTexture() {
 }
 
 // ---- material ---------------------------------------------------------
-export const terrainU = { tCanopy: { value: null }, tNoise: { value: null }, tRegion: { value: null }, uSnow: { value: 1750 }, uTree: { value: 1250 }, uWorld: { value: WORLD_HALF } };
+export const terrainU = { tCanopy: { value: null }, tNoise: { value: null }, tRegion: { value: null }, tPaddock: { value: null }, uSnow: { value: 1750 }, uTree: { value: 1250 }, uWorld: { value: WORLD_HALF } };
 export function terrainMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
@@ -170,7 +170,7 @@ export function terrainMaterial() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;varying vec3 vWN;attribute float aCav;varying float vCav;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vWN=normalize(mat3(modelMatrix)*objectNormal);vCav=aCav;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWP;varying vec3 vWN;varying float vCav;uniform sampler2D tCanopy,tNoise,tRegion;uniform float uSnow,uTree,uWorld;`)
+      varying vec3 vWP;varying vec3 vWN;varying float vCav;uniform sampler2D tCanopy,tNoise,tRegion,tPaddock;uniform float uSnow,uTree,uWorld;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 wp=vWP.xz; float y=vWP.y; vec3 N=normalize(vWN); float steep=1.0-N.y;
@@ -208,17 +208,31 @@ export function terrainMaterial() {
         {
           vec2 pc=(wp-vec2(${PADDOCK.x0.toFixed(1)},${PADDOCK.z0.toFixed(1)}))/vec2(${PADDOCK.dx.toFixed(1)},${PADDOCK.dz.toFixed(1)});
           vec2 cell=floor(pc),fr=fract(pc);
-          float ph=fract(sin(dot(cell,vec2(41.3,289.1)))*43758.5);
-          vec3 tintP=ph<0.35?vec3(0.95,1.06,0.9):ph<0.6?vec3(1.14,1.06,0.82):ph<0.85?vec3(0.85,0.9,0.8):vec3(1.03,1.0,0.9);
-          tintP=mix(vec3(1.0),tintP,0.6+0.4*nB.g);   // and not uniform within a paddock
+          // paddock type from the table built in JS (paddockType): 0-3 grass, 4 maize, 5 wheat, 6 kale, 7 ploughed
+          float pt=floor(texelFetch(tPaddock,ivec2(clamp(cell+16.0,vec2(0.0),vec2(31.0))),0).r*255.0+0.5);
           float edge=min(min(fr.x,1.0-fr.x)*${PADDOCK.dx.toFixed(1)},min(fr.y,1.0-fr.y)*${PADDOCK.dz.toFixed(1)});
           float near=(1.0-smoothstep(1200.0,1700.0,rr))*(1.0-reg.b);
-          vec3 cP=cGrass*tintP*mix(0.72,1.0,smoothstep(1.5,6.0,edge));
+          // crop rows run along x; they fade to an even tone where they'd be finer than a pixel
+          float rowc=wp.y/0.85,fw=fwidth(rowc),sr=abs(fract(rowc)-0.5)*2.0;
+          float stripe=mix(smoothstep(0.15,0.85,sr),0.5,clamp(fw*1.5,0.0,1.0));
+          vec3 cP;
+          if(pt<3.5){
+            vec3 tintP=pt<0.5?vec3(0.95,1.06,0.9):pt<1.5?vec3(1.14,1.06,0.82):pt<2.5?vec3(0.85,0.9,0.8):vec3(1.03,1.0,0.9);
+            tintP=mix(vec3(1.0),tintP,0.6+0.4*nB.g);   // and not uniform within a paddock
+            cP=cGrass*tintP*mix(0.72,1.0,smoothstep(1.5,6.0,edge));
+          } else {
+            vec3 crop;
+            if(pt<4.5) crop=mix(vec3(0.028,0.05,0.018),vec3(0.065,0.1,0.032),stripe)*(0.8+0.4*nB.g);                         // maize
+            else if(pt<5.5) crop=mix(vec3(0.19,0.15,0.06),vec3(0.26,0.21,0.085),0.5*stripe+0.5*nC.g)*mix(0.72,1.0,smoothstep(0.32,0.5,nB.r));   // wheat, lodged patches darker
+            else if(pt<6.5) crop=mix(vec3(0.045,0.032,0.02),vec3(0.055,0.09,0.075),smoothstep(0.25,0.75,stripe))*(0.85+0.3*nA.g);   // kale rows on bare soil
+            else crop=mix(vec3(0.045,0.032,0.02),vec3(0.08,0.058,0.038),stripe)*(0.85+0.3*nC.r);                                 // ploughed furrows
+            cP=mix(cGrass*0.8,crop,smoothstep(2.5,5.5,edge));      // a grassy headland round the edge
+          }
           cGrass=mix(cGrass,cP,near);
           // close in: rank, mottled pasture that blends into the station's own ground (< 160 m)
           if(rr<1500.0){ float m=texture2D(tNoise,wp/8.5+0.3).g; cGrass*=mix(1.0,mix(0.72,1.18,m),near); }
           float closeIn=1.0-smoothstep(150.0,380.0,rr);
-          cGrass=mix(cGrass,vec3(0.07,0.064,0.033)*(0.7+0.6*nC.r),closeIn*0.8);
+          cGrass=mix(cGrass,vec3(0.07,0.064,0.033)*(0.7+0.6*nC.r),closeIn*(pt<3.5?0.8:0.25));
         }
         vec3 cScrub=mix(vec3(0.16,0.14,0.08),vec3(0.24,0.21,0.12),nC.r)*(0.85+0.3*nB.r);
         col+=cGrass*grass+cScrub*scrub;
@@ -339,12 +353,37 @@ export const PADDOCK = { x0: 35, z0: 17, dx: 170, dz: 150 };
 export const CLEARINGS = [[140, 130, 300, 245], [-290, 190, -180, 285], [190, -60, 330, 15], [270, -190, 340, -130]];
 export const inClearing = (x, z) => CLEARINGS.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 
+// what each paddock is: grass of some kind, or a crop. One table, used by the terrain
+// shader (as a 32x32 texture) and by fields.js / flanks.js / rural.js, so they always agree.
+export const PT = { LUSH: 0, DRY: 1, RANK: 2, ROUGH: 3, MAIZE: 4, WHEAT: 5, KALE: 6, PLOUGH: 7 };
+const PN = 32; let ptable = null;
+export const paddockCell = (x, z) => [Math.floor((x - PADDOCK.x0) / PADDOCK.dx), Math.floor((z - PADDOCK.z0) / PADDOCK.dz)];
+function buildPaddockTable() {
+  const r = mulberry32(1777); ptable = new Uint8Array(PN * PN);
+  for (let j = -16; j < 16; j++) for (let i = -16; i < 16; i++) {
+    const cx = PADDOCK.x0 + (i + 0.5) * PADDOCK.dx, cz = PADDOCK.z0 + (j + 0.5) * PADDOCK.dz, rr = Math.hypot(cx, cz);
+    const q = r(), q2 = r(), q3 = r();
+    const ok = rr > 230 && rr < 1700 && urbanMask(cx, cz) < 0.15 && forestDensity(cx, cz) < 0.45 && Math.hypot(cx - LAKE.x, cz - LAKE.z) > LAKE.r + 200 && !inClearing(cx, cz);
+    let t = q < 0.35 ? PT.LUSH : q < 0.6 ? PT.DRY : q < 0.85 ? PT.RANK : PT.ROUGH;
+    if (ok && q2 < 0.42) {
+      t = q3 < 0.3 ? PT.MAIZE : q3 < 0.58 ? PT.WHEAT : q3 < 0.75 ? PT.KALE : PT.PLOUGH;
+      if (t === PT.MAIZE && rr < 500 && Math.abs(Math.atan2(cx, -cz)) < 0.6) t = PT.WHEAT;   // tall maize would wall off the view north
+    }
+    ptable[(j + 16) * PN + (i + 16)] = t;
+  }
+}
+export function paddockType(i, j) { if (!ptable) buildPaddockTable(); return i < -16 || i > 15 || j < -16 || j > 15 ? PT.LUSH : ptable[(j + 16) * PN + (i + 16)]; }
+export const paddockAt = (x, z) => { const [i, j] = paddockCell(x, z); return paddockType(i, j); };
+export const isCrop = (x, z) => paddockAt(x, z) >= PT.MAIZE;
+function paddockTexture() { paddockType(0, 0); const t = new THREE.DataTexture(ptable, PN, PN, THREE.RedFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }
+
 export const MTN = { a0: THREE.MathUtils.degToRad(-82), a1: THREE.MathUtils.degToRad(82), r0: 3300 };
 export let terrainMeshes = [];
 export function buildTerrain() {
   terrainU.tCanopy.value = canopyTexture();
   terrainU.tNoise.value = noiseTexture();
   terrainU.tRegion.value = regionTex = buildRegionMap();
+  terrainU.tPaddock.value = paddockTexture();
   const mat = terrainMaterial();
   const matFine = terrainMaterial(); matFine.polygonOffset = true; matFine.polygonOffsetFactor = -1; matFine.polygonOffsetUnits = -6;
   const inMtn = (a, r) => r > MTN.r0 + 250 && a > MTN.a0 + 0.02 && a < MTN.a1 - 0.02;
@@ -360,4 +399,4 @@ export function buildTerrain() {
 }
 
 // test helper
-if (typeof window !== 'undefined') window.__terrain = { heightAt, groundAt, forestDensity, urbanMask, viewCorridor };
+if (typeof window !== 'undefined') window.__terrain = { heightAt, groundAt, forestDensity, urbanMask, viewCorridor, paddockType, PADDOCK };

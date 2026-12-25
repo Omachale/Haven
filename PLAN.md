@@ -219,3 +219,21 @@ northern suburbs. All four are done (first pass):
 - Cost: about +3–5% draws/triangles over the morning's numbers.
 - Next ideas: more variety inside the suburbs (a motorway overbridge, a petrol station,
   a marae or community hall), a quarry scar on the ridge, birds by day.
+
+## More farmland (25 Dec)
+- **Paddock table** (`paddockType` / `PT` in `terrain.js`): one 32×32 table of what each
+  paddock is (lush, dry, rank, rough grass; maize, wheat, kale, ploughed), passed to the
+  terrain shader as a texture so the shader and the JS placement code always agree
+  (the old per-paddock hash could differ on a GPU). Crops only 230-1700 m out, away from
+  the suburbs, forest, lake and farmyards; no maize in the near north view.
+- **Crops** in the shader: maize rows, golden wheat with lodged patches, kale rows on
+  bare soil, ploughed furrows, with a grassy headland. Rows fade out where they'd be
+  finer than a pixel. `rural.js` adds a crop "edge wall" (maize 2.4 m, wheat 0.95 m,
+  kale 0.55 m), built with both windings so neither side lights black.
+- **Houses** (`rural.js`): ~23 more, strung along the highway and Station Road and as
+  farmsteads in paddock corners, each with a shed, water tank, garden trees, hedge,
+  and often a pine belt or poplar row.
+- **Lombardy poplars** (new impostor tile, atlas now 16 tiles = 4096 px, the limit for a
+  single row): rows along the highway east and west, gappy clumps on Station Road, a
+  few along paddock edges.
+- Scrub and tussock now stay out of crops (`isCrop`).

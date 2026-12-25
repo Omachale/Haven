@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, V3 } from '../core.js';
 import { farScene, atmo } from '../atmosphere.js';
-import { groundAt, LAKE, PADDOCK, urbanMask } from './terrain.js';
+import { isCrop, groundAt, LAKE, PADDOCK, urbanMask } from './terrain.js';
 import { extraHouses, extraBuilders } from './suburbs.js';
 import { VARIANT, makeTree } from './impostors.js';
 import { townLayout } from './town.js';
@@ -82,7 +82,7 @@ export function planFlanks() {
       }
       // scrub and cabbage trees over the eastern paddocks
       for (let k = 0; k < 220; k++) { const x = R(450, 1500), z = R(-900, 900); if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 40 || Math.abs(z - 17) < 10) continue;
-        if (groundAt(x, z) < LAKE.y + 1.5) continue; const q = rng(); trees.push(makeTree(x, z, q < 0.35 ? VARIANT.cabbage[0] : q < 0.75 ? VARIANT.gorse[0] : q < 0.88 ? VARIANT.flax[0] : VARIANT.tussock[0], R(0.7, 1.3))); }
+        if (groundAt(x, z) < LAKE.y + 1.5 || isCrop(x, z)) continue; const q = rng(); trees.push(makeTree(x, z, q < 0.35 ? VARIANT.cabbage[0] : q < 0.75 ? VARIANT.gorse[0] : q < 0.88 ? VARIANT.flax[0] : VARIANT.tussock[0], R(0.7, 1.3))); }
       // flax and cabbage trees along the near lake shore
       for (let a = 1.0; a < 2.15; a += 0.006) { if (rng() < 0.4) continue; const sx = Math.sin(a), sz = -Math.cos(a); let r = 1000; while (r < 2600 && groundAt(sx * r, sz * r) > LAKE.y + 1) r += 6;
         const rr = r - R(4, 30); if (groundAt(sx * rr, sz * rr) < LAKE.y + 1.2) continue; trees.push(makeTree(sx * rr, sz * rr, rng() < 0.6 ? VARIANT.flax[0] : rng() < 0.5 ? VARIANT.cabbage[0] : VARIANT.toetoe[0], R(0.8, 1.3))); }

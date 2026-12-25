@@ -15,8 +15,8 @@ import { groundAt, groundUnder, forestDensity, LAKE, inClearing } from './terrai
    Variants: 0-2 bush broadleaf, 3 cabbage tree, 4-5 podocarp, 6 tree fern, 7 dead,
    8-9 open street trees.
    ====================================================================== */
-export const TILES = 15, TILE_W = 256, TILE_H = 512;
-export const VARIANT = { broad: [0, 1, 2], cabbage: [3], podo: [4, 5], fern: [6], dead: [7], street: [8, 9], gorse: [10], flax: [11], toetoe: [12], pine: [13], tussock: [14] };
+export const TILES = 16, TILE_W = 256, TILE_H = 512;
+export const VARIANT = { broad: [0, 1, 2], cabbage: [3], podo: [4, 5], fern: [6], dead: [7], street: [8, 9], gorse: [10], flax: [11], toetoe: [12], pine: [13], tussock: [14], poplar: [15] };
 export let atlas = null;
 const frames = [];   // per variant: {H (frame height in m), treeH (actual tree height)}
 
@@ -133,6 +133,18 @@ function tussock(h) {
     addStrap(new V3(R(-0.12, 0.12), 0, R(-0.12, 0.12)), dir, h * R(0.7, 1.1), 0.04, R(0.3, 0.7), c0, c1, 0.3, 4, 0.1);
   }
 }
+// Lombardy poplar: a tall narrow column, branches swept upward, the classic farm windbreak
+function poplar(h) {
+  const tint = new THREE.Color().setHSL(0.22, 0.45, 0.32);
+  BARK.push(cylBetween(new V3(0, -0.3, 0), new V3(R(-0.2, 0.2), h * 0.75, R(-0.2, 0.2)), h * 0.016, h * 0.006, 8));
+  for (let y = h * 0.06; y < h * 0.98; y += R(0.35, 0.55)) {
+    const t = y / h, wid = h * 0.085 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.9)) + 0.5;   // widest a third of the way up
+    for (let k = 0; k < 13; k++) {   // dense foliage hugging the trunk, swept upward
+      const a = R(0, 6.28), d = wid * Math.sqrt(R(0.15, 1));
+      addLeafCard(new V3(0, y - 0.8, 0), new V3(Math.cos(a) * d, y + R(-0.2, 0.4), Math.sin(a) * d), R(1.1, 1.7), 0, tint, 0.45);
+    }
+  }
+}
 // Radiata pine: tall straight trunk, dark tufted crown in the top half, dead lower branches
 function pine(h) {
   const tint = new THREE.Color().setHSL(0.3, 0.3, 0.2);
@@ -177,7 +189,7 @@ function bakeAtlas() {
     // open, high-pruned street trees: you can see the houses through and under them
     () => broadleafTree(0, 0, 11), () => broadleafTree(0, 0, 13, { lean: 0.12 }),
     // farmland: gorse, flax, toetoe, and the pines of a shelter belt
-    () => gorse(2.2), () => flax(2.3), () => toetoe(3.0), () => pine(27), () => tussock(1.0),
+    () => gorse(2.2), () => flax(2.3), () => toetoe(3.0), () => pine(27), () => tussock(1.0), () => poplar(21),
   ];
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
   cam.position.set(0, 0, 50); cam.lookAt(0, 0, 0);
@@ -267,7 +279,7 @@ function chooseVariant(x, z, h) {
   if (n > 2600) return rnd < 0.45 ? pick(VARIANT.podo) : rnd < 0.88 ? pick(VARIANT.broad) : VARIANT.fern[0];
   return rnd < 0.68 ? pick(VARIANT.broad) : rnd < 0.84 ? VARIANT.cabbage[0] : rnd < 0.93 ? pick(VARIANT.podo) : VARIANT.dead[0];
 }
-const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15], [10, 16], [11, 18], [1.6, 2.8], [1.8, 2.6], [2.4, 3.4], [22, 32], [0.7, 1.2]];
+const HEIGHTS = [[10, 16], [11, 18], [8, 13], [5.5, 8.5], [20, 30], [17, 25], [4.5, 7], [9, 15], [10, 16], [11, 18], [1.6, 2.8], [1.8, 2.6], [2.4, 3.4], [22, 32], [0.7, 1.2], [17, 25]];
 export function makeTree(x, z, v, scale = 1) {
   const hr = HEIGHTS[v], h = R(hr[0], hr[1]) * scale;
   // stand on the ground as drawn, sunk to the lowest point under the cut-out's width
