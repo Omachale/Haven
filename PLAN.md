@@ -254,3 +254,16 @@ northern suburbs. All four are done (first pass):
   Two windows glow at night (`updateTower`). The station's shadow area was widened to
   ±72 m to cover it. Its footprint is in `CLEARINGS` / the fields `BLOCK` list.
   Ideas: a figure in one of the lit windows, a creature route along a balcony.
+- **Tower rooms** (`rooms.js`): eight flats on the front face have real 3D interiors behind
+  full-height balcony doors cut through the facade (an alpha map), with open railings instead
+  of solid parapets so you can see in from below. Each room is ONE mesh with ONE material
+  whose map is a canvas atlas (wallpaper, floor, ceiling, posters, books, tins); furniture is
+  boxes tinted by vertex colour. Lamp light is baked per vertex (`aLight`) and multiplied
+  into the emissive, so lit rooms cost nothing extra. Rooms (floor, bay): lounge 7,2 (lit:
+  lamp, ceiling bulb, TV on, couch, fridge, posters), hideout 3,5 (lit, flickering lantern;
+  mattress, tins, water, maps and red string, barricade, planks), kitchen 2,3 (fridge open,
+  chairs over), nan's flat 4,0 (floral paper, china cabinet, photos, nets), student 6,4
+  (posters, guitar, desk, pizza boxes), child's room 8,6 (blue star nightlight still on, space
+  poster, drawings, toys), ransacked lounge 10,3, burned flat 5,6. Posters use invented
+  names only. Corner flats shift inward so they never poke through the side walls.
+  The room designs are in `THEMES`; add a room by adding a theme and an `OPEN` entry in tower.js.

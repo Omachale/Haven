@@ -4,6 +4,7 @@ import { mulberry32, mkCanvas, world, V3 } from '../core.js';
 import { atmo } from '../atmosphere.js';
 import { groundAt } from './terrain.js';
 import { VARIANT, makeTree, buildInstanced, impostorMat } from './impostors.js';
+import { buildRooms, updateRooms } from './rooms.js';
 
 /* ======================================================================
    The tower: a twelve-storey 1970s council block about 50 m west-north-west
@@ -22,9 +23,10 @@ const R = (a, b) => a + (b - a) * rng();
 let emissiveMat = null;
 
 // a facade texture: bays x floors of windows over weathered concrete, and its matching glow map
-function facade(bays, bayW, floors, fh, kind, lit, burntList = []) {
+function facade(bays, bayW, floors, fh, kind, lit, burntList = [], openings = []) {
   const PPM = 40, Wm = bays * bayW, Hm = floors * fh, c = mkCanvas(Math.round(Wm * PPM), Math.round(Hm * PPM)), g = c.getContext('2d');
   const e = mkCanvas(c.width, c.height), ge = e.getContext('2d'); ge.fillStyle = '#000'; ge.fillRect(0, 0, e.width, e.height);
+  const al = mkCanvas(c.width, c.height), ga = al.getContext('2d'); ga.fillStyle = '#fff'; ga.fillRect(0, 0, al.width, al.height);
   const X = (m) => m * PPM, Y = (m) => c.height - m * PPM;
   // concrete, darker towards the ground, blotchy
   const grd = g.createLinearGradient(0, 0, 0, c.height); grd.addColorStop(0, '#5e5b55'); grd.addColorStop(1, '#4a4843'); g.fillStyle = grd; g.fillRect(0, 0, c.width, c.height);
@@ -38,6 +40,13 @@ function facade(bays, bayW, floors, fh, kind, lit, burntList = []) {
         continue;
       }
       const ww = kind === 'side' ? 1.0 : bayW - 0.75, wx = x0 + (bayW - ww) / 2, wy = y0 + (ground ? 0.1 : 0.95), wh = ground ? 2.5 : 1.55;
+      // a room behind: a full-height balcony door, cut right through (alpha), with a heavy frame
+      if (openings.some(([of, ob]) => of === f && ob === b)) {
+        const oy = y0 + 0.15, oh = 2.6;
+        g.fillStyle = '#2e2c28'; g.fillRect(X(wx) - 6, Y(oy + oh) - 6, X(ww) + 12, X(oh) + 12); g.fillRect(X(wx + ww / 2) - 3, Y(oy + oh), 6, X(oh));
+        ga.fillStyle = '#000'; ga.fillRect(X(wx), Y(oy + oh), X(ww / 2) - 3, X(oh)); ga.fillRect(X(wx + ww / 2) + 3, Y(oy + oh), X(ww / 2) - 3, X(oh));
+        continue;
+      }
       // window state
       const q = rng();
       let st = ground ? (q < 0.6 ? 'boarded' : 'void') : q < 0.34 ? 'glass' : q < 0.5 ? 'curtain' : q < 0.68 ? 'broken' : q < 0.8 ? 'boarded' : q < 0.92 ? 'void' : 'glass';
@@ -67,16 +76,20 @@ function facade(bays, bayW, floors, fh, kind, lit, burntList = []) {
   if (kind === 'front') { g.font = 'bold 44px Arial'; for (const [t, col, x] of [['NO ONE HOME', '#b8382c', 0.12], ['ITS IN THE WALLS', '#e8e2d0', 0.45], ['1987', '#3a78c0', 0.82]]) { g.save(); g.translate(c.width * x, Y(1.0)); g.rotate(R(-0.06, 0.06)); g.fillStyle = col; g.globalAlpha = 0.8; g.fillText(t, 0, 0); g.restore(); } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const te = new THREE.CanvasTexture(e); te.colorSpace = THREE.SRGBColorSpace;
-  return { map: t, emissive: te };
+  const ta = openings.length ? new THREE.CanvasTexture(al) : null;
+  return { map: t, emissive: te, alpha: ta };
 }
 
 export function buildTower() {
   const { x, z, W, D, floors, fh } = TOWER, H = floors * fh, y0 = groundAt(x, z) - 0.3;
   const grp = new THREE.Group(); grp.position.set(x, y0, z); grp.rotation.y = Math.atan2(-x, -z);   // +z (the front) faces the station
-  const lit = [[7, 2], [3, 5]];
-  const front = facade(8, W / 8, floors, fh, 'front', lit, [[5, 6], [9, 1], [10, 1]]), back = facade(8, W / 8, floors, fh, 'back', []), side = facade(5, D / 5, floors, fh, 'side', []);
+  // rooms you can see into (rooms.js): floor, bay, theme, and what's left of the glass
+  const OPEN = [[7, 2, 'lounge', 'glass'], [3, 5, 'hideout', 'none'], [2, 3, 'kitchen', 'glass'], [4, 0, 'nan', 'glass'], [6, 4, 'student', 'glass'],
+    [8, 6, 'child', 'glass'], [10, 3, 'ransacked', 'broken'], [5, 6, 'burnt', 'none']];
+  const lit = [];
+  const front = facade(8, W / 8, floors, fh, 'front', lit, [[5, 6], [9, 1], [10, 1]], OPEN.map(o => [o[0], o[1]])), back = facade(8, W / 8, floors, fh, 'back', []), side = facade(5, D / 5, floors, fh, 'side', []);
   emissiveMat = [];
-  const mat = (f) => { const m = new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.92, metalness: 0 }); emissiveMat.push(m); return m; };
+  const mat = (f) => { const m = new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.92, metalness: 0, alphaMap: f.alpha, alphaTest: f.alpha ? 0.5 : 0 }); emissiveMat.push(m); return m; };
   // BoxGeometry face order: +x, -x, +y, -y, +z (front), -z (back)
   const concrete = new THREE.MeshStandardMaterial({ color: 0x5a5852, roughness: 0.95 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D).translate(0, H / 2, 0), [mat(side), mat(side), concrete, concrete, mat(front), mat(back)]);
@@ -91,6 +104,11 @@ export function buildTower() {
     for (let b = 0; b < 8; b++) {
       if (rng() < 0.16) continue;                                                     // missing parapet panels
       const px = -W / 2 + (b + 0.5) * W / 8, sag = rng() < 0.05 ? R(-0.3, 0) : 0;
+      if (OPEN.some(o => o[0] === f && o[1] === b)) {                                  // the rooms get open railings, so you can see in from below
+        const rc = [0.2, 0.2, 0.2]; box(W / 8 - 0.15, 0.05, 0.06, px, f * fh + 1.05, D / 2 + 1.35, rc); box(W / 8 - 0.15, 0.04, 0.04, px, f * fh + 0.2, D / 2 + 1.35, rc);
+        for (let k = 0; k <= 7; k++) box(0.025, 0.9, 0.025, px - (W / 8 - 0.2) / 2 + k * (W / 8 - 0.2) / 7, f * fh + 0.6, D / 2 + 1.35, rc);
+        continue;
+      }
       box(W / 8 - 0.15, 0.95, 0.1, px, f * fh + 0.58 + sag, D / 2 + 1.35, paint[(f * 3 + b) % 4].map(v => v * R(0.85, 1.05)));
     }
   }
@@ -109,6 +127,18 @@ export function buildTower() {
   deco.castShadow = deco.receiveShadow = true; grp.add(deco);
   const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 14).translate(5, H + 3.5, -3), new THREE.MeshStandardMaterial({ color: 0x4a4f4c, roughness: 0.7 })); tank.castShadow = true; grp.add(tank);
   const dish = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 6, 0, Math.PI * 2, 0, 0.9).rotateX(-1.1).translate(-8, H + 1.6, 4), new THREE.MeshStandardMaterial({ color: 0xb0aea8, side: THREE.DoubleSide })); grp.add(dish);
+  // the rooms, and glass (or shards, or planks) in their openings
+  buildRooms(grp, TOWER, OPEN.map(([floor, bay, theme]) => ({ floor, bay, theme })));
+  const glass = new THREE.MeshStandardMaterial({ color: 0x1a242a, transparent: true, opacity: 0.32, roughness: 0.06, metalness: 0.1, envMapIntensity: 1.6, depthWrite: false });
+  const plankM = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 });
+  for (const [f, b, , gl] of OPEN) {
+    const cx = -W / 2 + (b + 0.5) * W / 8, y = f * fh + 0.15, ww = W / 8 - 0.75;
+    if (gl === 'glass') for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(ww / 2 - 0.05, 2.6), glass); p.position.set(cx + s * ww / 4, y + 1.3, D / 2 - 0.05); p.renderOrder = 3; grp.add(p); }
+    if (gl === 'broken') { const sh = new THREE.BufferGeometry(), pts = [];
+      for (let k = 0; k < 5; k++) { const x = cx + R(-ww / 2, ww / 2), top = rng() < 0.5; const yy = top ? y + 2.6 : y; pts.push(x - R(0.1, 0.3), yy, D / 2 - 0.05, x + R(0.1, 0.3), yy, D / 2 - 0.05, x + R(-0.1, 0.1), yy + (top ? -1 : 1) * R(0.3, 0.9), D / 2 - 0.05); }
+      sh.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); sh.computeVertexNormals(); const m = new THREE.Mesh(sh, new THREE.MeshStandardMaterial({ color: 0x2a3438, transparent: true, opacity: 0.5, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false })); grp.add(m); }
+    if (f === 3 && b === 5) for (let k = 0; k < 5; k++) { const pl = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.3, 0.2, 0.04), plankM); pl.position.set(cx + R(-0.1, 0.1), y + 0.4 + k * 0.38 + (k > 2 ? 0.5 : 0), D / 2 + 0.03); pl.rotation.z = R(-0.12, 0.12); pl.castShadow = true; grp.add(pl); }
+  }
   world.add(grp);
   // rubble at the foot, a burned-out car, flax and toetoe in the old planters
   const rub = [];
@@ -128,4 +158,5 @@ export function updateTower(t) {
   if (!emissiveMat) return;
   const flick = 0.85 + 0.15 * Math.sin(t * 13.1) * Math.sin(t * 3.7);
   for (const m of emissiveMat) m.emissiveIntensity = atmo.night * 1.6 * flick;
+  updateRooms(t);
 }
